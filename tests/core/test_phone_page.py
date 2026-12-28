@@ -68,6 +68,17 @@ def test_the_same_board_again_replaces_its_own_page(board):
     assert [p.name for p in first.parent.glob("*.html")] == [first.name]
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Windows has no such file modes")
+def test_a_page_is_only_for_this_user_new_or_replaced(board):
+    block_id, work, root = board
+    before = os.umask(0o022)
+    try:
+        modes = [page.write_page(block_id, str(work), root).stat().st_mode & 0o777 for _ in range(2)]
+    finally:
+        os.umask(before)
+    assert modes == [0o600, 0o600]
+
+
 def test_a_file_that_isnt_ours_is_never_replaced(board):
     block_id, work, root = board
     home = work / "genui-boards"

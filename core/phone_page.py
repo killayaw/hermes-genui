@@ -197,7 +197,8 @@ def _place(folder: Path, block_id: str, document: bytes, pages: dict[str, str]) 
                 raise
             return target
         try:
-            made = target.open("xb")  # "x": only a new file, never one that is there or a link
+            # Only a new file, never one that is there or a link; and only for this user, as the replaced ones are.
+            made = os.fdopen(os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o600), "wb")
         except FileExistsError:
             continue
         try:

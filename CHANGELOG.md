@@ -21,8 +21,9 @@ A repair release for boards in phone apps. Answers already in a chat stay as the
 - **Only the plugin's own pages are replaced or removed.** It keeps a list of the pages it wrote in `genui-boards/`. A
   file it didn't write, or one changed since, stays as it is, and the board's page gets another name (`<id>-2.html`).
   Pages written by 0.6.0 are not on that list: they stay until you delete them.
-- **Correction:** 0.6.0 said these pages are left out of git. A new `genui-boards/` folder gets a `.gitignore`, but a
-  folder that was already there keeps its own rules, and files you add yourself are committed.
+- **Correction:** 0.6.0 said these pages are left out of git. That isn't guaranteed. A new `genui-boards/` folder gets a
+  `.gitignore` that skips everything in it, but a folder that was already there keeps its own rules, and git still
+  commits a page it already tracks or that is added by force.
 
 ### Boards as text
 

@@ -486,8 +486,9 @@ not a claim that Conduit or other dashboard apps already support it.
   in the chat's own folder, under `genui-boards/`, because that is where the app reads it. It holds the board's data and
   loads nothing but the board's https pictures. The plugin keeps a list of the pages it wrote (`phone-pages.json`, with
   the boards), replaces and removes only those, and keeps the newest 500 in each folder. When it creates that folder it
-  adds a `.gitignore` for it. That does not guarantee the pages stay out of git: a folder that was already there keeps
-  its own rules, and files you add yourself are committed. Check before you share a project.
+  adds a `.gitignore` that skips everything in it. That does not guarantee the pages stay out of git: a folder that was
+  already there keeps its own rules, and git still commits a page it already tracks or that is added by force. Check
+  before you share a project.
 - **Photo URLs** (`photo-urls.txt`): the URLs `find_photos` returned, plus https image URLs returned by Hermes's own
   `image_generate`. Local file paths are never recorded. These are the only images a block may draw, besides the cover
   picture YouTube or Vimeo keeps for a video on the board.
