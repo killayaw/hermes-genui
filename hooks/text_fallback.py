@@ -735,8 +735,8 @@ TAG = re.compile(r'^[ \t]*::blocks\{id="([^"\n]*)"\}[ \t]*(?=\r?$)', re.MULTILIN
 # The line a phone reader's reply carries instead (core/phone_page.py). It stays in the chat's history, so the model
 # sometimes copies it for its next board.
 PAGE_LINE = re.compile(
-    rf'^[ \t]*::preview\{{file="[^"\n]*/{phone_page.FOLDER}/({store.ID_PATTERN.strip("^$")})\.html"\}}[ \t]*(?=\r?$)',
-    re.MULTILINE)
+    rf'^[ \t]*::preview\{{file="[^"\n]*/{phone_page.FOLDER}/({store.ID_PATTERN.strip("^$")})(?:-\d+)?\.html"\}}'
+    r'[ \t]*(?=\r?$)', re.MULTILINE)
 NOT_SHOWN = "(a visual that only shows in Hermes Desktop)"
 # A Markdown code fence: up to 3 spaces, then 3+ backticks or tildes, then the rest of the line (an info string).
 # After backticks that string holds no backtick: "```x```" on one line is code inside a sentence, not a block.

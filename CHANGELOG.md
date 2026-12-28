@@ -4,6 +4,20 @@ All notable changes to this plugin. Versions follow [Semantic Versioning](https:
 
 ## Unreleased
 
+### Phone apps
+
+- **Any app that doesn't tell Hermes what it is gets boards as a page.** Conduit and Hermex are such apps. A chat used
+  only from Conduit through the Hermes dashboard, and any chat from Hermex, got a raw `::blocks` line. Desktop, the
+  Webapp and the Hermes app name themselves, and nothing changes there. A desktop app that doesn't name itself gets the
+  page too, where ticks are not saved.
+- **Only Hermes's public plugin calls are used to tell the reader's app.** The plugin no longer looks at a connection or
+  its headers.
+- **Only the plugin's own pages are replaced or removed.** It keeps a list of the pages it wrote in `genui-boards/`. A
+  file it didn't write, or one changed since, stays as it is, and the board's page gets another name (`<id>-2.html`).
+  Pages written by 0.6.0 are not on that list: they stay until you delete them.
+- **Correction:** 0.6.0 said these pages are left out of git. A new `genui-boards/` folder gets a `.gitignore`, but a
+  folder that was already there keeps its own rules, and files you add yourself are committed.
+
 ### Boards as text
 
 - **A chart shown as text prints its values.** In Telegram, Discord, the terminal, a phone page that can't be made, and
@@ -63,7 +77,8 @@ boards now show inside the Hermes app on a phone.
   charts, sliders, tabs, slides and buttons work. It builds on the board pages by @phild4747 (#132). Tested on iPhone;
   Android is not tested yet. Conduit needs Hermes 1.1.1 or newer.
 - **What it writes:** the page is saved in the chat's own folder, under `genui-boards/` (about 390 KB each, the newest
-  500 kept, left out of git). It holds the board's data. Deleting it only empties the card in the old reply.
+  500 kept). A new folder gets a `.gitignore`, which does not guarantee that the pages stay out of git. It holds the
+  board's data. Deleting it only empties the card in the old reply.
 - Not there yet: ticks and form answers are not saved in a phone app, and videos don't play. A board made for Desktop
   is still a raw line when that chat is opened in a phone app later.
 
