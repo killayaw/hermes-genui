@@ -18,7 +18,7 @@ JUNCTION, ONEDRIVE = 0xA0000003, 0x9000001A
 
 def marked(info, tag):
     """An lstat result with the mark Windows puts on a file, such as a junction's."""
-    return SimpleNamespace(st_reparse_tag=tag, **{k: getattr(info, k) for k in dir(info) if k.startswith("st_")})
+    return SimpleNamespace(**{k: getattr(info, k) for k in dir(info) if k.startswith("st_")} | {"st_reparse_tag": tag})
 
 
 def read(folder, name):
@@ -63,6 +63,21 @@ def test_a_junction_is_a_link_and_a_onedrive_folder_is_not(tmp_path, monkeypatch
             held.open_folder(tmp_path)
     else:
         held.close_folder(held.open_folder(tmp_path))
+
+
+@pytest.mark.skipif(os.name != "nt", reason="only Windows has junctions")
+def test_a_real_junction_never_sends_a_page_elsewhere(tmp_path):
+    import _winapi
+
+    store = importlib.import_module("hermes_genui.core.store")
+    root, work, away = tmp_path / "store", tmp_path / "work", tmp_path / "away"
+    work.mkdir()
+    away.mkdir()
+    block_id = store.save([{"type": "heading", "text": "Plans"}], root=root)
+    _winapi.CreateJunction(str(away), str(work / "genui-boards"))
+    with pytest.raises(OSError):
+        held.open_folder(work / "genui-boards")
+    assert page.write_page(block_id, str(work), root) is None and list(away.iterdir()) == []
 
 
 @pytest.mark.parametrize("path,line", [
