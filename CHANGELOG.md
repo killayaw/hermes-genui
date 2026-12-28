@@ -2,7 +2,28 @@
 
 All notable changes to this plugin. Versions follow [Semantic Versioning](https://semver.org).
 
-## Unreleased
+## 0.6.1 — boards in Hermex, in every Conduit chat, and from Hermes on Windows
+
+A repair release for boards in phone apps. Answers already in a chat stay as they are; ask again to get the board.
+
+### Phone apps
+
+- **Boards reach phone apps when Hermes runs on Windows.** The page for the app was never made there, and the reply came
+  as text. The board's own page address (`/blocks/{id}/page`) failed for the same reason and works too. Found and
+  explained by [@Prediction6767](https://github.com/Prediction6767) (#177).
+- **Hermex shows boards in the chat, and Conduit's phone app shows them in every chat** (both tested on iPhone). A chat
+  from Hermex, or one used only from Conduit through the Hermes dashboard, got a raw `::blocks` line. These apps don't
+  tell Hermes what they are, and any such app now gets boards as a page. Desktop, the Webapp and the Hermes app name
+  themselves, and nothing changes there. A desktop app that doesn't name itself gets the page too, where ticks are not
+  saved.
+- **Only Hermes's public plugin calls are used to tell the reader's app.** The plugin no longer looks at a connection or
+  its headers.
+- **Only the plugin's own pages are replaced or removed.** It keeps a list of the pages it wrote in `genui-boards/`. A
+  file it didn't write, or one changed since, stays as it is, and the board's page gets another name (`<id>-2.html`).
+  Pages written by 0.6.0 are not on that list: they stay until you delete them.
+- **Correction:** 0.6.0 said these pages are left out of git. That isn't guaranteed. A new `genui-boards/` folder gets a
+  `.gitignore` that skips everything in it, but a folder that was already there keeps its own rules, and git still
+  commits a page it already tracks or that is added by force.
 
 ### Boards as text
 
@@ -63,7 +84,8 @@ boards now show inside the Hermes app on a phone.
   charts, sliders, tabs, slides and buttons work. It builds on the board pages by @phild4747 (#132). Tested on iPhone;
   Android is not tested yet. Conduit needs Hermes 1.1.1 or newer.
 - **What it writes:** the page is saved in the chat's own folder, under `genui-boards/` (about 390 KB each, the newest
-  500 kept, left out of git). It holds the board's data. Deleting it only empties the card in the old reply.
+  500 kept). A new folder gets a `.gitignore`, which does not guarantee that the pages stay out of git. It holds the
+  board's data. Deleting it only empties the card in the old reply.
 - Not there yet: ticks and form answers are not saved in a phone app, and videos don't play. A board made for Desktop
   is still a raw line when that chat is opened in a phone app later.
 
