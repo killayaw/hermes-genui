@@ -25,7 +25,7 @@ import zlib
 from collections.abc import Callable
 from pathlib import Path
 
-from . import store, surface
+from . import held_folder, store, surface
 from .board_page_asset import load_renderer
 from .board_page_html import render_page
 from .board_page_snapshot import read_snapshot
@@ -227,7 +227,7 @@ def write_page(block_id: str, cwd: str, root: Path | None = None) -> Path | None
         try:
             home.mkdir()
         except FileExistsError:
-            if home.is_symlink():  # a project's own link would send the pages somewhere else
+            if held_folder.is_link(home.lstat()):  # a project's own link would send the pages somewhere else
                 return None
         else:  # our own new folder: ask the project's git to skip it. A folder that was there keeps its own rules.
             (home / ".gitignore").write_text("*\n", encoding="utf-8")
@@ -249,4 +249,9 @@ def write_page(block_id: str, cwd: str, root: Path | None = None) -> Path | None
 def preview_line(block_id: str, cwd: Callable[[], str] = session_cwd) -> str:
     """'::preview{file="/work/genui-boards/7f3a09bc.html"}', or "" when there is no page to show."""
     page = write_page(block_id, cwd())
-    return f'::preview{{file="{page}"}}' if page else ""
+    if page is None:
+        return ""
+    # On Windows, C:/Users/me/... is the same file to the app and has no backslash for Markdown to eat. A network folder
+    # keeps its backslashes: the app knows it only by them.
+    path = str(page) if page.drive.startswith("\\\\") else page.as_posix()
+    return f'::preview{{file="{path}"}}'

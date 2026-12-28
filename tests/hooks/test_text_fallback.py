@@ -1182,6 +1182,14 @@ def test_a_copied_page_line_with_a_number_is_known_too(stored, monkeypatch):
         f'Plan:\n\n::blocks{{id="{stored}"}}')
 
 
+@pytest.mark.parametrize("folder", ["C:/Users/me/work/genui-boards/", "C:\\Users\\me\\work\\genui-boards\\"])
+def test_a_copied_page_line_from_windows_is_known_too(stored, monkeypatch, folder):
+    monkeypatch.setattr(tf.surface, "phone_reader", lambda session_id="": False)
+    reply = f'Plan:\n\n::preview{{file="{folder}{stored}.html"}}'
+    assert tf.text_only(response_text=reply, session_id="s", platform="desktop") == (
+        f'Plan:\n\n::blocks{{id="{stored}"}}')
+
+
 def test_another_page_of_the_users_is_left_alone(monkeypatch):
     monkeypatch.setattr(tf.surface, "phone_reader", lambda session_id="": True)
     reply = 'Your site:\n\n::preview{file="/w/site/index.html"}'

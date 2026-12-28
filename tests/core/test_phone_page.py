@@ -12,6 +12,8 @@ import zlib
 import pytest
 from conftest import load_plugin_package
 
+pytestmark = pytest.mark.usefixtures("folder_reads")
+
 load_plugin_package()
 page = importlib.import_module("hermes_genui.core.phone_page")
 store = importlib.import_module("hermes_genui.core.store")
