@@ -9,6 +9,11 @@ All notable changes to this plugin. Versions follow [Semantic Versioning](https:
 - **A board that has been updated many times opens at once.** A saved answer that no current block claims used to send
   the board looking for the version that held it, asking for every old version one by one, so the page stayed blank for
   seconds. It now asks only for the versions the store still keeps.
+- **An expanded board covers the whole window**, above the sidebar, the tabs and the message box. Desktop clips a
+  fixed layer to the chat pane, so the board used to cover only the pane. Its Close says "Close", Escape closes the
+  expanded board without the app behind hearing the key (which would also stop a running reply), and the chat is
+  exactly where it was when it closes. A chart's detail opened inside the expanded board still lets Escape reach the
+  app, as it did before.
 
 ## 0.6.1 — boards in Hermex, in every Conduit chat, and from Hermes on Windows
 
