@@ -2,6 +2,14 @@
 
 All notable changes to this plugin. Versions follow [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+### Boards
+
+- **A board that has been updated many times opens at once.** A saved answer that no current block claims used to send
+  the board looking for the version that held it, asking for every old version one by one, so the page stayed blank for
+  seconds. It now asks only for the versions the store still keeps.
+
 ## 0.6.1 — boards in Hermex, in every Conduit chat, and from Hermes on Windows
 
 A repair release for boards in phone apps. Answers already in a chat stay as they are; ask again to get the board.
