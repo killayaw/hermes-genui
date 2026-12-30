@@ -102,10 +102,12 @@ describe("calculator line axes", () => {
     expect(l.axisX).toBeUndefined();
   });
   it("keeps a scale for tiny calculator values instead of collapsing the ticks to zero", () => {
-    const l = layoutOf({ ...spec, calculatorX: [-1, 0, 1, 2], series: [{ data: [-1e-12, 0, 1e-12, 1e-12] }] });
-    expect(l.ticks.length).toBeGreaterThan(1);
-    expect(l.ticks[0]).toBeLessThan(l.ticks[l.ticks.length - 1]);
-    expect(l.ticks).toContain(0);
+    for (const v of [1e-12, 1e-150]) {
+      const l = layoutOf({ ...spec, calculatorX: [-1, 0, 1, 2], series: [{ data: [-v, 0, v, v] }] });
+      expect(l.ticks.length).toBeGreaterThan(1);
+      expect(l.ticks[0]).toBeLessThan(l.ticks[l.ticks.length - 1]);
+      expect(l.ticks).toContain(0);
+    }
   });
 });
 

@@ -148,10 +148,10 @@ export function niceTicks(lo: number, hi: number, steps = 3): number[] {
   const power = 10 ** Math.floor(Math.log10(raw));
   const step = power * ([1, 2, 2.5, 5].find((f) => raw / power <= f) ?? 10);
   // A step that underflows to zero (values near Number.MIN_VALUE) would leave the loop below standing still.
-  if (!(step > 0) || !Number.isFinite(step)) return lo === hi ? [lo - 1, lo + 1] : [lo, hi];
-  // Round away float noise (0.30000000000000004 → 0.3), keeping more decimals when the step itself is tiny.
-  const digits = step < 1e-10 ? Math.min(100, Math.ceil(-Math.log10(step)) + 2) : 10;
+  // Keep 0 in the fallback so the y = 0 line is still drawn.
+  if (!(step > 0) || !Number.isFinite(step)) return lo === hi ? [lo - 1, lo + 1] : lo < 0 && hi > 0 ? [lo, 0, hi] : [lo, hi];
+  // Round away float noise (0.30000000000000004 → 0.3) at 12 significant digits, which stays exact at any magnitude.
   const ticks: number[] = [];
-  for (let k = Math.floor(lo / step); k <= Math.ceil(hi / step); k++) ticks.push(+(k * step).toFixed(digits));
+  for (let k = Math.floor(lo / step); k <= Math.ceil(hi / step); k++) ticks.push(Number((k * step).toPrecision(12)));
   return ticks;
 }

@@ -470,6 +470,7 @@ describe("fmtTick", () => {
     expect(fmtTick(0.002, undefined, 0.002)).toBe("0.002");
     expect(fmtTick(0.004, undefined, 0.002)).toBe("0.004");
     expect(fmtTick(2e-12, undefined, 1e-12)).toBe("2e-12");
+    expect(fmtTick(1e-150, undefined, 1e-150)).toBe("1e-150");
     expect(fmtTick(0, undefined, 1e-12)).toBe("0");
   });
 });

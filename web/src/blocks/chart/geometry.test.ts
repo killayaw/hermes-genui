@@ -86,8 +86,14 @@ describe("niceTicks", () => {
   });
   it("keeps tiny steps distinct instead of rounding them all to zero", () => {
     expect(niceTicks(-1e-12, 1e-12)).toEqual([-1e-12, 0, 1e-12]);
+    const ticks = niceTicks(-1e-150, 1e-150);
+    expect(ticks).toContain(0);
+    expect(ticks[0]).toBeLessThan(0);
+    expect(ticks[ticks.length - 1]).toBeGreaterThan(0);
+    expect(new Set(ticks).size).toBe(ticks.length);
   });
-  it("does not loop when the step would underflow (values near Number.MIN_VALUE)", () => {
-    expect(niceTicks(-1e-323, 1e-323)).toEqual([-1e-323, 1e-323]);
+  it("keeps 0 in the fallback when the step would underflow (values near Number.MIN_VALUE)", () => {
+    expect(niceTicks(-1e-323, 1e-323)).toEqual([-1e-323, 0, 1e-323]);
+    expect(niceTicks(0, 1e-323)).toEqual([0, 1e-323]);
   });
 });

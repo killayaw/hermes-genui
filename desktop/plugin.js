@@ -2128,10 +2128,9 @@ function niceTicks(lo, hi, steps = 3) {
   const raw = (hi - lo) / steps;
   const power = 10 ** Math.floor(Math.log10(raw));
   const step = power * ([1, 2, 2.5, 5].find((f) => raw / power <= f) ?? 10);
-  if (!(step > 0) || !Number.isFinite(step)) return lo === hi ? [lo - 1, lo + 1] : [lo, hi];
-  const digits = step < 1e-10 ? Math.min(100, Math.ceil(-Math.log10(step)) + 2) : 10;
+  if (!(step > 0) || !Number.isFinite(step)) return lo === hi ? [lo - 1, lo + 1] : lo < 0 && hi > 0 ? [lo, 0, hi] : [lo, hi];
   const ticks = [];
-  for (let k = Math.floor(lo / step); k <= Math.ceil(hi / step); k++) ticks.push(+(k * step).toFixed(digits));
+  for (let k = Math.floor(lo / step); k <= Math.ceil(hi / step); k++) ticks.push(Number((k * step).toPrecision(12)));
   return ticks;
 }
 
