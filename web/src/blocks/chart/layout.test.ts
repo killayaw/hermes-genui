@@ -153,6 +153,16 @@ describe("calculator line axes", () => {
     expect(l.axisZero!.x - half).toBeGreaterThanOrEqual(0);
     expect(l.axisZero!.x + half).toBeLessThanOrEqual(340);
   });
+  it("measures sampled labels from the clamped zero label, not the unclamped axis", () => {
+    const labels = ["Years from start = -2.99", "Years from start = -1.99",
+      "Years from start = -0.99", "Years from start = 0.01"];
+    const l = layoutOf({ type: "line", x: labels, calculatorX: [-2.99, -1.99, -0.99, 0.01],
+      calculatorZeroLabel: "Years from start = 0", series: [{ data: [9, 1, 1, 9] }] }, 600);
+    expect(l.axisZero).toBeDefined();
+    const minGap = Math.max(80, Math.max(...labels.map((label) => textWidth(label))) + 12);
+    expect(l.axisZero!.x).not.toBe(l.axisX);
+    for (const i of l.xLabels) expect(Math.abs(l.xAt(i) - l.axisZero!.x)).toBeGreaterThanOrEqual(minGap);
+  });
 });
 
 describe("xyTip", () => {

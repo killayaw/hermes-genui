@@ -128,11 +128,12 @@ export function xyLayout(spec: ChartSpec, width: number, scales: { left: Scale; 
   if (axisX !== undefined && zeroSample >= 0 && step > 0) {
     xLabels = xLabelsShown(n, step, minGap, zeroSample);
   } else if (axisX !== undefined && crossesZero) {
-    xLabels = xLabelsShown(n, step, minGap).filter((i) => Math.abs(xAt(i) - axisX) >= minGap);
     const text = spec.calculatorZeroLabel ?? "0";
     const half = Math.min(textWidth(text) / 2, width / 2);
     // Keep the centred synthetic label inside the chart even when x = 0 sits near an edge.
-    axisZero = { x: Math.min(width - half, Math.max(half, axisX)), text };
+    const zeroX = Math.min(width - half, Math.max(half, axisX));
+    xLabels = xLabelsShown(n, step, minGap).filter((i) => Math.abs(xAt(i) - zeroX) >= minGap);
+    axisZero = { x: zeroX, text };
   } else {
     xLabels = xLabelsShown(n, step, minGap);
   }

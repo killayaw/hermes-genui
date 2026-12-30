@@ -1662,8 +1662,10 @@ function fmtTick(v, unit, gap2) {
   if (Object.is(v, -0)) v = 0;
   if (v === 0) return fmt(0, unit);
   const abs = Math.abs(v);
-  const decimals2 = Math.min(20, Math.max(0, Math.ceil(-Math.log10(gap2) - 1e-12)));
-  const significant = Math.max(1, Math.floor(Math.log10(abs)) - Math.floor(Math.log10(gap2)) + 1);
+  const [mantissa, exponent] = Number(gap2.toPrecision(3)).toExponential().split("e");
+  const fraction = Math.max(0, mantissa.length - 2);
+  const decimals2 = Math.min(20, Math.max(0, fraction - Number(exponent)));
+  const significant = Math.max(1, Math.floor(Math.log10(abs)) - Number(exponent) + 1 + fraction);
   if (gap2 < 1e-9 || significant > 21) return expTick(v, unit, significant);
   if (unit === "%") return formatPercent(v, Math.max(1, decimals2));
   if ((unit?.length ?? 0) > 1) {
@@ -2239,10 +2241,11 @@ function xyLayout(spec, width, scales) {
   if (axisX !== void 0 && zeroSample >= 0 && step > 0) {
     xLabels = xLabelsShown(n, step, minGap, zeroSample);
   } else if (axisX !== void 0 && crossesZero) {
-    xLabels = xLabelsShown(n, step, minGap).filter((i) => Math.abs(xAt(i) - axisX) >= minGap);
     const text = spec.calculatorZeroLabel ?? "0";
     const half = Math.min(textWidth(text) / 2, width / 2);
-    axisZero = { x: Math.min(width - half, Math.max(half, axisX)), text };
+    const zeroX = Math.min(width - half, Math.max(half, axisX));
+    xLabels = xLabelsShown(n, step, minGap).filter((i) => Math.abs(xAt(i) - zeroX) >= minGap);
+    axisZero = { x: zeroX, text };
   } else {
     xLabels = xLabelsShown(n, step, minGap);
   }

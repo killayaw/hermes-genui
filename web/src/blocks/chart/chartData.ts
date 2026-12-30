@@ -497,9 +497,12 @@ export function fmtTick(v: number, unit: string | undefined, gap: number): strin
   if (Object.is(v, -0)) v = 0;
   if (v === 0) return fmt(0, unit);
   const abs = Math.abs(v);
-  const decimals = Math.min(20, Math.max(0, Math.ceil(-Math.log10(gap) - 1e-12)));
+  // The gap's mantissa matters as well as its power of ten: a 2.5 step needs one more digit than a 2 step.
+  const [mantissa, exponent] = Number(gap.toPrecision(3)).toExponential().split("e");
+  const fraction = Math.max(0, mantissa.length - 2);  // digits after the point: 1 for 2.5, 0 for 2
+  const decimals = Math.min(20, Math.max(0, fraction - Number(exponent)));
   // Significant digits needed to separate numbers a `gap` apart at this magnitude: 4 for 4,210,000 vs 4,212,000.
-  const significant = Math.max(1, Math.floor(Math.log10(abs)) - Math.floor(Math.log10(gap)) + 1);
+  const significant = Math.max(1, Math.floor(Math.log10(abs)) - Number(exponent) + 1 + fraction);
   if (gap < 1e-9 || significant > 21) return expTick(v, unit, significant);
   if (unit === "%") return formatPercent(v, Math.max(1, decimals));
   if ((unit?.length ?? 0) > 1) {

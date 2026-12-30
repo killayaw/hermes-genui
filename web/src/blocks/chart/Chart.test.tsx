@@ -486,6 +486,13 @@ describe("fmtTick", () => {
     distinct([0, 0.002, 0.004], "$M");
     distinct([1e-6, 1.000001e-6, 1.000002e-6]);
   });
+  it("keeps the fractional digit of 2.5-step ticks", () => {
+    expect([0, 0.25, 0.5, 0.75].map((t) => fmtTick(t, "%", 0.25))).toEqual(["0%", "0.25%", "0.5%", "0.75%"]);
+    expect([100000, 102500, 105000, 107500].map((t) => fmtTick(t, undefined, 2500)))
+      .toEqual(["100K", "102.5K", "105K", "107.5K"]);
+    expect([0, 2.5e-12, 5e-12, 7.5e-12].map((t) => fmtTick(t, undefined, 2.5e-12)))
+      .toEqual(["0", "2.5e-12", "5e-12", "7.5e-12"]);
+  });
 });
 
 describe("chart figure from block JSON", () => {
