@@ -2,7 +2,7 @@
 // one series, each name for several), and for tone "change" a line that is green above its start and orange below.
 // A gap (null) ends the line there: the next known point starts a new stroke, and a single observation between gaps
 // gets a dot of its own, so the line is never drawn across a stretch the model didn't measure.
-import { fmt, partColour, type ChartSpec } from "./chartData";
+import { fmt, fmtTick, partColour, type ChartSpec } from "./chartData";
 import { linePath, lineRuns, textWidth, type Point } from "./geometry";
 import { isChangeLine, seriesEnds, startLabelY, TICK_GAP, valueColour, type XYLayout } from "./layout";
 
@@ -63,6 +63,7 @@ export function LineMarks({ spec, layout, gid, hover }: Props) {
 export function Gridlines({ spec, layout }: { spec: ChartSpec; layout: XYLayout }) {
   const { left, right, yAt, axisX, top, base } = layout;
   const axis = axisX ?? left;
+  const gap = layout.ticks.length > 1 ? Math.abs(layout.ticks[1] - layout.ticks[0]) : 0;
   return (
     <g>
       {axisX !== undefined && <line x1={axis} x2={axis} y1={top} y2={base} className="hb-chart-rule-strong" />}
@@ -71,7 +72,7 @@ export function Gridlines({ spec, layout }: { spec: ChartSpec; layout: XYLayout 
           <line x1={left} x2={right} y1={yAt(t)} y2={yAt(t)} className={axisX !== undefined && t === 0 ? "hb-chart-rule-strong" : "hb-chart-rule"} />
           {axisX !== undefined && <line x1={axis - 3} x2={axis + 3} y1={yAt(t)} y2={yAt(t)} className="hb-chart-rule-strong" />}
           <text x={axis - TICK_GAP} y={yAt(t) + 4} textAnchor="end"
-            className={axisX === undefined ? "hb-chart-tick" : "hb-chart-tick hb-chart-halo"}>{fmt(t, spec.unit)}</text>
+            className={axisX === undefined ? "hb-chart-tick" : "hb-chart-tick hb-chart-halo"}>{fmtTick(t, spec.unit, gap)}</text>
         </g>
       ))}
     </g>

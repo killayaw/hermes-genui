@@ -84,4 +84,10 @@ describe("niceTicks", () => {
   it("treats ends a rounding error apart as one value (it looped until the page ran out of memory)", () => {
     expect(niceTicks(0.3, 0.1 + 0.2).length).toBeLessThan(6);
   });
+  it("keeps tiny steps distinct instead of rounding them all to zero", () => {
+    expect(niceTicks(-1e-12, 1e-12)).toEqual([-1e-12, 0, 1e-12]);
+  });
+  it("does not loop when the step would underflow (values near Number.MIN_VALUE)", () => {
+    expect(niceTicks(-1e-323, 1e-323)).toEqual([-1e-323, 1e-323]);
+  });
 });

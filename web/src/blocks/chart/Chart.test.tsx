@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { pinLocale } from "../../lib/locale.testing";
 import { readBlocks, readBlocksNoted } from "../../core/readBlocks";
 import type { ChartBlock } from "./read";
-import { chartLabel, fmt, missingLabels } from "./chartData";
+import { chartLabel, fmt, fmtTick, missingLabels } from "./chartData";
 import { lineRuns } from "./geometry";
 import { Blocks } from "../../core/Blocks";
 
@@ -458,6 +458,19 @@ describe("fmt", () => {
   it("puts % after the number and keeps points plain", () => {
     expect(fmt(18.6, "%")).toBe("18.6%");
     expect(fmt(24310.5, "pts")).toBe("24,311");
+  });
+});
+
+describe("fmtTick", () => {
+  it("keeps the usual tick labels when ticks are far enough apart", () => {
+    expect(fmtTick(10, undefined, 10)).toBe("10");
+    expect(fmtTick(18.6, "%", 5)).toBe("18.6%");
+  });
+  it("shows enough decimals to tell close ticks apart, and exponent form for microscopic ones", () => {
+    expect(fmtTick(0.002, undefined, 0.002)).toBe("0.002");
+    expect(fmtTick(0.004, undefined, 0.002)).toBe("0.004");
+    expect(fmtTick(2e-12, undefined, 1e-12)).toBe("2e-12");
+    expect(fmtTick(0, undefined, 1e-12)).toBe("0");
   });
 });
 

@@ -461,19 +461,34 @@ const MAX_UNIT = 12;
  *  (109417, "$M") → "$109,417M";  (16.39, "₹L Cr") → "₹16.39L Cr";  (4.2, "$bn") → "$4.2bn";
  *  (1500000, "kg") → "1.5M kg";  (12, "people") → "12 people";
  *  (4213500000, undefined, {full: true}) → "4,213,500,000" */
-export function fmt(v: number, unit?: string, { full = false }: { full?: boolean } = {}) {
+export function fmt(v: number, unit?: string, { full = false, digits }: { full?: boolean; digits?: number } = {}) {
   const scaled = (unit?.length ?? 0) > 1 ? formatAmount(v, unit) : null;  // not a bare "$" or "₹": those shorten
   if (scaled !== null) return scaled;
-  if (unit === "%") return formatPercent(v);
+  if (unit === "%") return formatPercent(v, digits);
   const abs = Math.abs(v);
   const rupees = unit === "₹" || unit === "INR";
   const sign = rupees ? "₹" : unit && /^[$€£¥]$/.test(unit) ? unit : "";
   const short = !full && abs >= SHORT_FROM;
-  const digits = abs >= 1000 ? 0 : 2;
+  const shown = digits ?? (abs >= 1000 ? 0 : 2);
   const s = short ? formatCompact(abs, rupees || usesLakhCrore() ? "en-IN" : undefined)
-    : rupees ? formatIndian(abs, digits) : formatNumber(abs, { digits });
+    : rupees ? formatIndian(abs, shown) : formatNumber(abs, { digits: shown });
   const signed = `${v < 0 ? "-" : ""}${sign}${s}`;
   return sign || !unit || unit === "pts" || unit.length > MAX_UNIT ? signed : `${signed} ${unit}`;
+}
+
+/** A value-axis tick label: `fmt`, with enough decimals to tell ticks `gap` apart when they are closer than the
+ *  usual two decimals can show, and scientific notation when even those would round to the same zero.
+ *  (0.002, undefined, 0.002) → "0.002";  (2e-12, undefined, 1e-12) → "2e-12" */
+export function fmtTick(v: number, unit: string | undefined, gap: number): string {
+  if (!(gap > 0) || gap >= 0.01) return fmt(v, unit);
+  if (Math.abs(v) > 0 && gap < 1e-9) {
+    const exp = v.toExponential(2).replace(/\.?0+e/, "e");
+    if (unit === "%") return `${exp}%`;
+    if (unit && /^[$€£¥]$/.test(unit)) return `${unit}${exp}`;
+    return unit && unit !== "pts" && unit.length <= MAX_UNIT ? `${exp} ${unit}` : exp;
+  }
+  const digits = Math.min(10, Math.max(2, Math.ceil(-Math.log10(gap)) + 1));
+  return fmt(v, unit, { digits });
 }
 
 /** A range's window as text: both ends with the unit on each, the one end that is known, or a dash when neither is.

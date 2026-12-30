@@ -1636,18 +1636,29 @@ function numbersOf(data) {
 }
 var SHORT_FROM = 1e5;
 var MAX_UNIT = 12;
-function fmt(v, unit, { full = false } = {}) {
+function fmt(v, unit, { full = false, digits } = {}) {
   const scaled = (unit?.length ?? 0) > 1 ? formatAmount(v, unit) : null;
   if (scaled !== null) return scaled;
-  if (unit === "%") return formatPercent(v);
+  if (unit === "%") return formatPercent(v, digits);
   const abs = Math.abs(v);
   const rupees = unit === "\u20B9" || unit === "INR";
   const sign = rupees ? "\u20B9" : unit && /^[$€£¥]$/.test(unit) ? unit : "";
   const short2 = !full && abs >= SHORT_FROM;
-  const digits = abs >= 1e3 ? 0 : 2;
-  const s = short2 ? formatCompact(abs, rupees || usesLakhCrore() ? "en-IN" : void 0) : rupees ? formatIndian(abs, digits) : formatNumber(abs, { digits });
+  const shown = digits ?? (abs >= 1e3 ? 0 : 2);
+  const s = short2 ? formatCompact(abs, rupees || usesLakhCrore() ? "en-IN" : void 0) : rupees ? formatIndian(abs, shown) : formatNumber(abs, { digits: shown });
   const signed2 = `${v < 0 ? "-" : ""}${sign}${s}`;
   return sign || !unit || unit === "pts" || unit.length > MAX_UNIT ? signed2 : `${signed2} ${unit}`;
+}
+function fmtTick(v, unit, gap2) {
+  if (!(gap2 > 0) || gap2 >= 0.01) return fmt(v, unit);
+  if (Math.abs(v) > 0 && gap2 < 1e-9) {
+    const exp = v.toExponential(2).replace(/\.?0+e/, "e");
+    if (unit === "%") return `${exp}%`;
+    if (unit && /^[$€£¥]$/.test(unit)) return `${unit}${exp}`;
+    return unit && unit !== "pts" && unit.length <= MAX_UNIT ? `${exp} ${unit}` : exp;
+  }
+  const digits = Math.min(10, Math.max(2, Math.ceil(-Math.log10(gap2)) + 1));
+  return fmt(v, unit, { digits });
 }
 function fmtSpan(low, high, unit, { full = false } = {}) {
   if (low === null || high === null) {
@@ -2117,8 +2128,10 @@ function niceTicks(lo, hi, steps = 3) {
   const raw = (hi - lo) / steps;
   const power = 10 ** Math.floor(Math.log10(raw));
   const step = power * ([1, 2, 2.5, 5].find((f) => raw / power <= f) ?? 10);
+  if (!(step > 0) || !Number.isFinite(step)) return lo === hi ? [lo - 1, lo + 1] : [lo, hi];
+  const digits = step < 1e-10 ? Math.min(100, Math.ceil(-Math.log10(step)) + 2) : 10;
   const ticks = [];
-  for (let k = Math.floor(lo / step); k <= Math.ceil(hi / step); k++) ticks.push(+(k * step).toFixed(10));
+  for (let k = Math.floor(lo / step); k <= Math.ceil(hi / step); k++) ticks.push(+(k * step).toFixed(digits));
   return ticks;
 }
 
@@ -2955,6 +2968,7 @@ function LineMarks({ spec, layout, gid, hover }) {
 function Gridlines({ spec, layout }) {
   const { left, right, yAt, axisX, top, base } = layout;
   const axis = axisX ?? left;
+  const gap2 = layout.ticks.length > 1 ? Math.abs(layout.ticks[1] - layout.ticks[0]) : 0;
   return /* @__PURE__ */ jsxs6("g", { children: [
     axisX !== void 0 && /* @__PURE__ */ jsx12("line", { x1: axis, x2: axis, y1: top, y2: base, className: "hb-chart-rule-strong" }),
     layout.ticks.map((t) => /* @__PURE__ */ jsxs6("g", { children: [
@@ -2967,7 +2981,7 @@ function Gridlines({ spec, layout }) {
           y: yAt(t) + 4,
           textAnchor: "end",
           className: axisX === void 0 ? "hb-chart-tick" : "hb-chart-tick hb-chart-halo",
-          children: fmt(t, spec.unit)
+          children: fmtTick(t, spec.unit, gap2)
         }
       )
     ] }, t))
