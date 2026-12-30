@@ -1994,7 +1994,15 @@ function calcChartSpec(chart, values) {
   if (series.every((s) => s.data.every((v) => v === null))) return null;
   const label2 = (xv) => chart.x.label ? chart.x.label.split(`{${chart.x.name}}`).join(String(xv)) : String(xv);
   const type = chart.kind === "area" && series.length > 1 ? "line" : chart.kind;
-  return clean({ type, title: chart.title, x: xs.map(label2), series, unit: chart.unit, figure: false });
+  return clean({
+    type,
+    title: chart.title,
+    x: xs.map(label2),
+    series,
+    unit: chart.unit,
+    figure: false,
+    calculatorX: type === "line" ? xs : void 0
+  });
 }
 function pointsAlong(from, to, step) {
   if (!(step > 0) || to < from) return [];
@@ -2161,6 +2169,15 @@ function xyLayout(spec, width, scales) {
   const perSlot = spec.type === "bar" ? spec.series.length : 1;
   const columns = columnLayout(plotWidth, n, perSlot, spec.roomy);
   const xAt = (i) => slotted ? left + columns.start + columns.slot * (i + 0.5) : left + (n === 1 ? plotWidth / 2 : plotWidth * i / (n - 1));
+  const xs = spec.type === "line" ? spec.calculatorX : void 0;
+  let axisX;
+  if (xs?.length) {
+    axisX = left;
+    const i = xs.findIndex((x) => x >= 0);
+    if (i >= 0 && xs[0] <= 0) {
+      axisX = xs[i] === 0 ? xAt(i) : xAt(i - 1) + (xAt(i) - xAt(i - 1)) * (-xs[i - 1] / (xs[i] - xs[i - 1]));
+    }
+  }
   const step = slotted ? columns.slot : n > 1 ? plotWidth / (n - 1) : 0;
   const valueLabels = (spec.type === "bar" || spec.type === "histogram") && n * perSlot <= MAX_VALUE_LABELS && spec.series.every((s) => s.data.every((v) => v === null || textWidth(fmt(v, unitOf(spec, s)), 11.5) <= columns.slot / perSlot));
   const top = TOP + (valueLabels ? VALUE_ROOM : 0) + yRoom;
@@ -2198,13 +2215,15 @@ function xyLayout(spec, width, scales) {
     xLabels,
     valueLabels,
     ends: placedEnds,
-    ticks
+    ticks,
+    axisX
   };
 }
 function gridTicks(spec) {
-  if (spec.type === "line" && spec.series.length < 2) return [];
+  if (spec.type === "line" && spec.series.length < 2 && !spec.calculatorX) return [];
   if (spec.type !== "line" && spec.type !== "range") return [];
   const values = spec.type === "range" ? spec.series.flatMap((s) => (s.span ?? []).flatMap((b) => b ? [b.low, b.high, b.now] : [])).filter((v) => v !== null) : spec.series.flatMap((s) => s.data.filter((v) => v !== null));
+  if (spec.type === "line" && spec.calculatorX) values.push(0);
   return values.length ? niceTicks(Math.min(...values), Math.max(...values)) : [];
 }
 var START_ABOVE = 6;
@@ -2890,7 +2909,7 @@ function LineMarks({ spec, layout, gid, hover }) {
   const one = spec.series.length === 1;
   const start = isChangeLine(spec) ? seriesEnds(spec.series[0].data).first : null;
   const zero = yAt(0);
-  const showZero = !one && zero > top && zero < base;
+  const showZero = layout.axisX === void 0 && !one && zero > top && zero < base;
   return /* @__PURE__ */ jsxs6("g", { children: [
     layout.ticks.length ? /* @__PURE__ */ jsx12(Gridlines, { spec, layout }) : /* @__PURE__ */ jsx12("line", { x1: left, x2: right, y1: base, y2: base, className: "hb-chart-rule" }),
     showZero && /* @__PURE__ */ jsx12("line", { x1: left, x2: right, y1: zero, y2: zero, className: "hb-chart-rule-strong", strokeDasharray: "3 3" }),
@@ -2934,11 +2953,25 @@ function LineMarks({ spec, layout, gid, hover }) {
   ] });
 }
 function Gridlines({ spec, layout }) {
-  const { left, right, yAt } = layout;
-  return /* @__PURE__ */ jsx12("g", { children: layout.ticks.map((t) => /* @__PURE__ */ jsxs6("g", { children: [
-    /* @__PURE__ */ jsx12("line", { x1: left, x2: right, y1: yAt(t), y2: yAt(t), className: "hb-chart-rule" }),
-    /* @__PURE__ */ jsx12("text", { x: left - TICK_GAP, y: yAt(t) + 4, textAnchor: "end", className: "hb-chart-tick", children: fmt(t, spec.unit) })
-  ] }, t)) });
+  const { left, right, yAt, axisX, top, base } = layout;
+  const axis = axisX ?? left;
+  return /* @__PURE__ */ jsxs6("g", { children: [
+    axisX !== void 0 && /* @__PURE__ */ jsx12("line", { x1: axis, x2: axis, y1: top, y2: base, className: "hb-chart-rule-strong" }),
+    layout.ticks.map((t) => /* @__PURE__ */ jsxs6("g", { children: [
+      /* @__PURE__ */ jsx12("line", { x1: left, x2: right, y1: yAt(t), y2: yAt(t), className: axisX !== void 0 && t === 0 ? "hb-chart-rule-strong" : "hb-chart-rule" }),
+      axisX !== void 0 && /* @__PURE__ */ jsx12("line", { x1: axis - 3, x2: axis + 3, y1: yAt(t), y2: yAt(t), className: "hb-chart-rule-strong" }),
+      /* @__PURE__ */ jsx12(
+        "text",
+        {
+          x: axis - TICK_GAP,
+          y: yAt(t) + 4,
+          textAnchor: "end",
+          className: axisX === void 0 ? "hb-chart-tick" : "hb-chart-tick hb-chart-halo",
+          children: fmt(t, spec.unit)
+        }
+      )
+    ] }, t))
+  ] });
 }
 function pointsOf(data, { xAt, yAt }) {
   return data.flatMap((v, i) => v === null ? [] : [[xAt(i), yAt(v)]]);

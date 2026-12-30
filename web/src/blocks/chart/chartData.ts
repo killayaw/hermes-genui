@@ -43,6 +43,8 @@ export type ChartSpec = {
   xLabel?: string; yLabel?: string;
   /** false: no headline number or change chip (a what-if chart, where the last point isn't news); values show on hover. */
   figure?: boolean;
+  /** Numeric samples supplied internally by a calculator line, independently of its formatted labels. */
+  calculatorX?: number[];
   /** "change": a one-series line is green above its first value and orange below it, with the start marked. */
   tone?: "change";
   /** stepped: line and combo lines hold each value until the next x label, then jump (no diagonal). */

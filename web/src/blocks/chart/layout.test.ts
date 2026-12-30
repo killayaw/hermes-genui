@@ -72,6 +72,37 @@ describe("gridlines", () => {
   });
 });
 
+describe("calculator line axes", () => {
+  const spec: ChartSpec = { type: "line", x: ["x -3", "x -1", "x 1", "x 3"],
+    calculatorX: [-3, -1, 1, 3], series: [{ data: [9, 1, 1, 9] }] };
+  it("scales a positive single curve down to zero and interpolates x = 0 between samples", () => {
+    const l = layoutOf(spec);
+    expect(l.ticks).toContain(0);
+    expect(l.yAt(0)).toBeCloseTo(l.base);
+    expect(l.axisX).toBeCloseTo((l.xAt(1) + l.xAt(2)) / 2);
+  });
+  it("keeps the value axis at left for a range on either side of zero", () => {
+    for (const xs of [[1, 2, 3, 4], [-4, -3, -2, -1]]) {
+      const l = layoutOf({ ...spec, calculatorX: xs });
+      expect(l.axisX).toBe(l.left);
+    }
+  });
+  it("includes zero for a wholly negative or flat zero curve", () => {
+    for (const data of [[-9, -1, -1, -9], [0, 0, 0, 0]]) {
+      const l = layoutOf({ ...spec, series: [{ data }] });
+      expect(l.ticks).toContain(0);
+      expect(Number.isFinite(l.yAt(0))).toBe(true);
+      expect(l.yAt(0)).toBeGreaterThanOrEqual(l.top);
+      expect(l.yAt(0)).toBeLessThanOrEqual(l.base);
+    }
+  });
+  it("leaves ordinary single-series charts unchanged", () => {
+    const l = layoutOf({ ...spec, calculatorX: undefined });
+    expect(l.ticks).toEqual([]);
+    expect(l.axisX).toBeUndefined();
+  });
+});
+
 describe("xyTip", () => {
   it("shows a bar's full value and no share (bars are not parts of a whole)", () => {
     const spec: ChartSpec = { type: "bar", x: ["Q1", "Q2"], series: [{ name: "Revenue", data: [4213500000, 6320250000] }] };

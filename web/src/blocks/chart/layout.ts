@@ -27,6 +27,8 @@ export type XYLayout = {
   xLabels: number[]; valueLabels: boolean; ends: EndLabel[];
   /** The values of the faint gridlines, written on the left (several lines only); empty for none. */
   ticks: number[];
+  /** Calculator line only: position of the value axis (x = 0 when the samples cross it). */
+  axisX?: number;
 };
 
 const COLUMNS_H = 210, LINES_H = 220;   // the drawing's height in px
@@ -91,6 +93,17 @@ export function xyLayout(spec: ChartSpec, width: number, scales: { left: Scale; 
   const xAt = (i: number) => slotted
     ? left + columns.start + columns.slot * (i + 0.5)
     : left + (n === 1 ? plotWidth / 2 : (plotWidth * i) / (n - 1));
+  // Calculator samples are evenly spaced, but zero need not be one of them. Use the actual sampled values
+  // (not labels such as "Year 0") to interpolate its position. Outside the visible range, keep the scale at left.
+  const xs = spec.type === "line" ? spec.calculatorX : undefined;
+  let axisX: number | undefined;
+  if (xs?.length) {
+    axisX = left;
+    const i = xs.findIndex((x) => x >= 0);
+    if (i >= 0 && xs[0] <= 0) {
+      axisX = xs[i] === 0 ? xAt(i) : xAt(i - 1) + (xAt(i) - xAt(i - 1)) * (-xs[i - 1] / (xs[i] - xs[i - 1]));
+    }
+  }
   const step = slotted ? columns.slot : n > 1 ? plotWidth / (n - 1) : 0;
 
   const valueLabels = (spec.type === "bar" || spec.type === "histogram") && n * perSlot <= MAX_VALUE_LABELS
@@ -111,19 +124,20 @@ export function xyLayout(spec: ChartSpec, width: number, scales: { left: Scale; 
     dot: valueColour(spec, e.series, e.value), ink: spec.series.length === 1 ? "var(--hb-ink)" : partColour(e.series) }));
 
   return { W: width, H, left, right, top, base, slotted, slot: columns.slot, bar: columns.bar, xAt, yAt, yOf, xLabels,
-    valueLabels, ends: placedEnds, ticks };
+    valueLabels, ends: placedEnds, ticks, axisX };
 }
 
 /** The gridline values for a chart with several lines, from its lowest value to its highest, and for a range, from
  *  its lowest window bottom to its highest top or dot; none for anything else (one line reads from its end label and
  *  the hover card, and a histogram's columns stand on zero). */
 function gridTicks(spec: ChartSpec): number[] {
-  if (spec.type === "line" && spec.series.length < 2) return [];
+  if (spec.type === "line" && spec.series.length < 2 && !spec.calculatorX) return [];
   if (spec.type !== "line" && spec.type !== "range") return [];
   const values = spec.type === "range"
     ? spec.series.flatMap((s) => (s.span ?? []).flatMap((b) => (b ? [b.low, b.high, b.now] : [])))
       .filter((v): v is number => v !== null)
     : spec.series.flatMap((s) => s.data.filter((v): v is number => v !== null));
+  if (spec.type === "line" && spec.calculatorX) values.push(0);
   return values.length ? niceTicks(Math.min(...values), Math.max(...values)) : [];
 }
 
