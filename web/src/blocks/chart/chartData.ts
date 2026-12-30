@@ -478,19 +478,43 @@ export function fmt(v: number, unit?: string, { full = false, digits }: { full?:
   return sign || !unit || unit === "pts" || unit.length > MAX_UNIT ? signed : `${signed} ${unit}`;
 }
 
-/** A value-axis tick label: `fmt`, with enough decimals to tell ticks `gap` apart when they are closer than the
- *  usual two decimals can show, and scientific notation when even those would round to the same zero.
- *  (0.002, undefined, 0.002) → "0.002";  (2e-12, undefined, 1e-12) → "2e-12" */
+/** Scientific tick text with the value's unit: `$M` keeps the sign before and scale after the exponent.
+ *  (2e-12, "%") → "2e-12%";  (2e-6, "$M") → "$2e-6M" */
+function expTick(v: number, unit: string | undefined, significant: number): string {
+  const exp = v.toExponential(Math.min(100, Math.max(0, significant - 1))).replace(/\.?0+e/, "e");
+  if (unit === "%") return `${exp}%`;
+  const money = /^([$₹€£¥])(Cr|K|M|B)?$/.exec(unit ?? "") ?? /^([$₹€£¥])(\s?\p{L}[\p{L} .]{0,11})$/u.exec(unit ?? "");
+  if (money) return `${money[1]}${exp}${money[2] ?? ""}`;
+  return unit && unit !== "pts" && unit.length <= MAX_UNIT ? `${exp} ${unit}` : exp;
+}
+
+/** A value-axis tick label: `fmt`, with enough precision from both tick spacing (`gap`) and magnitude to keep
+ *  distinct values distinct in every unit format, and scientific notation for microscopic or extreme cases.
+ *  (0.002, undefined, 0.002) → "0.002";  (2e-12, undefined, 1e-12) → "2e-12";
+ *  (4212000, undefined, 2000) → "4.212M";  (0.002, "$M", 0.002) → "$0.002M" */
 export function fmtTick(v: number, unit: string | undefined, gap: number): string {
-  if (!(gap > 0) || gap >= 0.01) return fmt(v, unit);
-  if (Math.abs(v) > 0 && gap < 1e-9) {
-    const exp = v.toExponential(2).replace(/\.?0+e/, "e");
-    if (unit === "%") return `${exp}%`;
-    if (unit && /^[$€£¥]$/.test(unit)) return `${unit}${exp}`;
-    return unit && unit !== "pts" && unit.length <= MAX_UNIT ? `${exp} ${unit}` : exp;
+  if (!(gap > 0) || !Number.isFinite(gap)) return fmt(v, unit);
+  if (Object.is(v, -0)) v = 0;
+  if (v === 0) return fmt(0, unit);
+  const abs = Math.abs(v);
+  const decimals = Math.min(20, Math.max(0, Math.ceil(-Math.log10(gap) - 1e-12)));
+  // Significant digits needed to separate numbers a `gap` apart at this magnitude: 4 for 4,210,000 vs 4,212,000.
+  const significant = Math.max(1, Math.floor(Math.log10(abs)) - Math.floor(Math.log10(gap)) + 1);
+  if (gap < 1e-9 || significant > 21) return expTick(v, unit, significant);
+  if (unit === "%") return formatPercent(v, Math.max(1, decimals));
+  if ((unit?.length ?? 0) > 1) {
+    const money = formatAmount(v, unit, { minDigits: decimals });
+    if (money !== null) return money;
   }
-  const digits = Math.min(10, Math.max(2, Math.ceil(-Math.log10(gap)) + 1));
-  return fmt(v, unit, { digits });
+  if (abs >= SHORT_FROM) {
+    const rupees = unit === "₹" || unit === "INR";
+    const sign = rupees ? "₹" : unit && /^[$€£¥]$/.test(unit) ? unit : "";
+    const s = formatCompact(abs, rupees || usesLakhCrore() ? "en-IN" : undefined, Math.max(3, significant));
+    const signed = `${v < 0 ? "-" : ""}${sign}${s}`;
+    return sign || !unit || unit === "pts" || unit.length > MAX_UNIT ? signed : `${signed} ${unit}`;
+  }
+  const natural = abs >= 1000 ? 0 : abs >= 100 ? 1 : 2;
+  return fmt(v, unit, { digits: Math.max(natural, decimals) });
 }
 
 /** A range's window as text: both ends with the unit on each, the one end that is known, or a dash when neither is.

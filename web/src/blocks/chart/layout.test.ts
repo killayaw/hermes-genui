@@ -143,6 +143,16 @@ describe("calculator line axes", () => {
     expect(l.xLabels.length).toBeGreaterThan(0);
     for (const i of l.xLabels) expect(Math.abs(l.xAt(i) - l.axisX!)).toBeGreaterThanOrEqual(80);
   });
+  it("keeps the synthetic zero label inside the chart when the axis sits near an edge", () => {
+    const text = "a very long label for x = {x}";
+    const l = layoutOf({ type: "line", x: ["-2.99", "-1.99", "-0.99", "0.01"],
+      calculatorX: [-2.99, -1.99, -0.99, 0.01], calculatorZeroLabel: text,
+      series: [{ data: [9, 1, 1, 9] }] }, 340);
+    expect(l.axisZero).toBeDefined();
+    const half = textWidth(text) / 2;
+    expect(l.axisZero!.x - half).toBeGreaterThanOrEqual(0);
+    expect(l.axisZero!.x + half).toBeLessThanOrEqual(340);
+  });
 });
 
 describe("xyTip", () => {

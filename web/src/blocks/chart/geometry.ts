@@ -156,7 +156,16 @@ export function niceTicks(lo: number, hi: number, steps = 3): number[] {
   // magnitude: 12 at least (tiny and ordinary values), more for a wide offset like 1e12 + 1.
   const magnitude = Math.max(Math.abs(lo), Math.abs(hi));
   const significant = Math.min(21, Math.max(12, Math.ceil(Math.log10(magnitude / step)) + 3));
+  const start = Math.floor(lo / step), end = Math.ceil(hi / step);
+  const fallback = () => lo === hi ? [lo - 1, lo + 1] : lo < 0 && hi > 0 ? [lo, 0, hi] : [lo, hi];
+  if (!Number.isFinite(start) || !Number.isFinite(end)) return fallback();
+  const span = end - start;
+  // Counted steps, not k++: above 2^53 advancing k can round back to itself and never terminate.
+  if (!(span >= 0) || !Number.isFinite(span) || span > 1000) return fallback();
   const ticks: number[] = [];
-  for (let k = Math.floor(lo / step); k <= Math.ceil(hi / step); k++) ticks.push(Number((k * step).toPrecision(significant)));
-  return ticks;
+  for (let i = 0; i <= span; i++) {
+    const tick = Number(((start + i) * step).toPrecision(significant));
+    if (Number.isFinite(tick) && (!ticks.length || tick !== ticks[ticks.length - 1])) ticks.push(tick);
+  }
+  return ticks.length >= 2 ? ticks : fallback();
 }

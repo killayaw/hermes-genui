@@ -106,4 +106,10 @@ describe("niceTicks", () => {
   it("keeps unit spacing on a large offset with a narrow range", () => {
     expect(niceTicks(1e12, 1e12 + 2)).toEqual([1e12, 1e12 + 1, 1e12 + 2]);
   });
+  it("terminates at magnitudes where incrementing the index cannot advance", () => {
+    const ticks = niceTicks(1e17, 1e17 + 16);
+    expect(ticks.length).toBeGreaterThanOrEqual(2);
+    expect(ticks.every(Number.isFinite)).toBe(true);
+    expect(ticks[0]).toBeLessThan(ticks[ticks.length - 1]);
+  });
 });

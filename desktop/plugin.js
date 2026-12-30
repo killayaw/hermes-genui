@@ -487,13 +487,14 @@ function formatChange(change, unit = "%") {
 }
 var MONEY = /^([$₹€£¥])(Cr|K|M|B)?$/;
 var MONEY_IN_WORDS = /^([$₹€£¥])(\s?\p{L}[\p{L} .]{0,11})$/u;
-function formatAmount(v, unit) {
+function formatAmount(v, unit, { minDigits = 0 } = {}) {
   const usual = MONEY.exec(unit ?? "");
   const m = usual ?? MONEY_IN_WORDS.exec(unit ?? "");
   if (!m) return null;
   const [, sym, scale = ""] = m;
   const abs = Math.abs(v);
-  const digits = abs >= 1e3 ? 0 : usual ? scale ? 1 : 2 : abs >= 100 ? 1 : 2;
+  const natural = abs >= 1e3 ? 0 : usual ? scale ? 1 : 2 : abs >= 100 ? 1 : 2;
+  const digits = Math.max(natural, minDigits);
   const n = sym === "\u20B9" ? formatIndian(abs, digits) : formatNumber(abs, { digits });
   return `${v < 0 ? "-" : ""}${sym}${n}${scale === "Cr" ? " Cr" : scale}`;
 }
@@ -502,8 +503,8 @@ function formatNumber(v, { digits } = {}) {
   if (digits === void 0) digits = abs >= 1e3 ? 0 : abs >= 100 ? 1 : 2;
   return v.toLocaleString(userLocale(), { maximumFractionDigits: digits });
 }
-function formatCompact(v, locale = userLocale()) {
-  return new Intl.NumberFormat(locale, { notation: "compact", maximumSignificantDigits: 3 }).format(v);
+function formatCompact(v, locale = userLocale(), significant = 3) {
+  return new Intl.NumberFormat(locale, { notation: "compact", maximumSignificantDigits: Math.min(21, Math.max(1, significant)) }).format(v);
 }
 function formatPercent(v, digits = 1) {
   return `${formatNumber(v, { digits })}%`;
@@ -1131,14 +1132,14 @@ async function migrateArchived(rest, blockId, loadVersion, next, version2) {
   const specs = /* @__PURE__ */ new Map([[version2, next]]);
   const specOf2 = async (v) => {
     if (!specs.has(v)) {
-      let read = null;
+      let read2 = null;
       try {
         const answer = await loadVersion(v);
-        if (answer !== null && answer.length > 0) read = answer;
+        if (answer !== null && answer.length > 0) read2 = answer;
       } catch {
-        read = null;
+        read2 = null;
       }
-      specs.set(v, read);
+      specs.set(v, read2);
     }
     return specs.get(v) ?? null;
   };
@@ -1649,16 +1650,35 @@ function fmt(v, unit, { full = false, digits } = {}) {
   const signed2 = `${v < 0 ? "-" : ""}${sign}${s}`;
   return sign || !unit || unit === "pts" || unit.length > MAX_UNIT ? signed2 : `${signed2} ${unit}`;
 }
+function expTick(v, unit, significant) {
+  const exp = v.toExponential(Math.min(100, Math.max(0, significant - 1))).replace(/\.?0+e/, "e");
+  if (unit === "%") return `${exp}%`;
+  const money = /^([$₹€£¥])(Cr|K|M|B)?$/.exec(unit ?? "") ?? /^([$₹€£¥])(\s?\p{L}[\p{L} .]{0,11})$/u.exec(unit ?? "");
+  if (money) return `${money[1]}${exp}${money[2] ?? ""}`;
+  return unit && unit !== "pts" && unit.length <= MAX_UNIT ? `${exp} ${unit}` : exp;
+}
 function fmtTick(v, unit, gap2) {
-  if (!(gap2 > 0) || gap2 >= 0.01) return fmt(v, unit);
-  if (Math.abs(v) > 0 && gap2 < 1e-9) {
-    const exp = v.toExponential(2).replace(/\.?0+e/, "e");
-    if (unit === "%") return `${exp}%`;
-    if (unit && /^[$€£¥]$/.test(unit)) return `${unit}${exp}`;
-    return unit && unit !== "pts" && unit.length <= MAX_UNIT ? `${exp} ${unit}` : exp;
+  if (!(gap2 > 0) || !Number.isFinite(gap2)) return fmt(v, unit);
+  if (Object.is(v, -0)) v = 0;
+  if (v === 0) return fmt(0, unit);
+  const abs = Math.abs(v);
+  const decimals2 = Math.min(20, Math.max(0, Math.ceil(-Math.log10(gap2) - 1e-12)));
+  const significant = Math.max(1, Math.floor(Math.log10(abs)) - Math.floor(Math.log10(gap2)) + 1);
+  if (gap2 < 1e-9 || significant > 21) return expTick(v, unit, significant);
+  if (unit === "%") return formatPercent(v, Math.max(1, decimals2));
+  if ((unit?.length ?? 0) > 1) {
+    const money = formatAmount(v, unit, { minDigits: decimals2 });
+    if (money !== null) return money;
   }
-  const digits = Math.min(10, Math.max(2, Math.ceil(-Math.log10(gap2)) + 1));
-  return fmt(v, unit, { digits });
+  if (abs >= SHORT_FROM) {
+    const rupees = unit === "\u20B9" || unit === "INR";
+    const sign = rupees ? "\u20B9" : unit && /^[$€£¥]$/.test(unit) ? unit : "";
+    const s = formatCompact(abs, rupees || usesLakhCrore() ? "en-IN" : void 0, Math.max(3, significant));
+    const signed2 = `${v < 0 ? "-" : ""}${sign}${s}`;
+    return sign || !unit || unit === "pts" || unit.length > MAX_UNIT ? signed2 : `${signed2} ${unit}`;
+  }
+  const natural = abs >= 1e3 ? 0 : abs >= 100 ? 1 : 2;
+  return fmt(v, unit, { digits: Math.max(natural, decimals2) });
 }
 function fmtSpan(low, high, unit, { full = false } = {}) {
   if (low === null || high === null) {
@@ -2133,9 +2153,17 @@ function niceTicks(lo, hi, steps = 3) {
   if (!(step > 0) || !Number.isFinite(step)) return lo === hi ? [lo - 1, lo + 1] : lo < 0 && hi > 0 ? [lo, 0, hi] : [lo, hi];
   const magnitude = Math.max(Math.abs(lo), Math.abs(hi));
   const significant = Math.min(21, Math.max(12, Math.ceil(Math.log10(magnitude / step)) + 3));
+  const start = Math.floor(lo / step), end = Math.ceil(hi / step);
+  const fallback = () => lo === hi ? [lo - 1, lo + 1] : lo < 0 && hi > 0 ? [lo, 0, hi] : [lo, hi];
+  if (!Number.isFinite(start) || !Number.isFinite(end)) return fallback();
+  const span = end - start;
+  if (!(span >= 0) || !Number.isFinite(span) || span > 1e3) return fallback();
   const ticks = [];
-  for (let k = Math.floor(lo / step); k <= Math.ceil(hi / step); k++) ticks.push(Number((k * step).toPrecision(significant)));
-  return ticks;
+  for (let i = 0; i <= span; i++) {
+    const tick = Number(((start + i) * step).toPrecision(significant));
+    if (Number.isFinite(tick) && (!ticks.length || tick !== ticks[ticks.length - 1])) ticks.push(tick);
+  }
+  return ticks.length >= 2 ? ticks : fallback();
 }
 
 // src/blocks/chart/layout.ts
@@ -2212,7 +2240,9 @@ function xyLayout(spec, width, scales) {
     xLabels = xLabelsShown(n, step, minGap, zeroSample);
   } else if (axisX !== void 0 && crossesZero) {
     xLabels = xLabelsShown(n, step, minGap).filter((i) => Math.abs(xAt(i) - axisX) >= minGap);
-    axisZero = { x: axisX, text: spec.calculatorZeroLabel ?? "0" };
+    const text = spec.calculatorZeroLabel ?? "0";
+    const half = Math.min(textWidth(text) / 2, width / 2);
+    axisZero = { x: Math.min(width - half, Math.max(half, axisX)), text };
   } else {
     xLabels = xLabelsShown(n, step, minGap);
   }
@@ -5500,6 +5530,47 @@ import { useCallback as useCallback4, useLayoutEffect as useLayoutEffect6, useRe
 
 // src/blocks/images/Images.tsx
 import { useContext as useContext19, useEffect as useEffect4, useState as useState17 } from "react";
+
+// src/blocks/images/savedImage.ts
+var ID3 = /^saved-image:[0-9a-f]{32}$/;
+function isSavedRef(v) {
+  return typeof v === "string" && ID3.test(v);
+}
+function bridge() {
+  return typeof window === "undefined" ? void 0 : window.hermesDesktop;
+}
+function canReadSavedImages() {
+  return typeof bridge()?.readFileDataUrl === "function";
+}
+var reads = /* @__PURE__ */ new Map();
+async function read(ref, rest) {
+  const host2 = bridge();
+  if (!host2?.readFileDataUrl || !rest) throw new Error("no file reader");
+  const answer = await rest(`/saved-pictures/${ref.slice("saved-image:".length)}`);
+  const path = answer && typeof answer === "object" ? answer.path : void 0;
+  if (typeof path !== "string" || !path) throw new Error("the plugin gave no file");
+  const data = await host2.readFileDataUrl(path);
+  if (typeof data === "string" && data.startsWith("data:image/")) return data;
+  throw new Error("the file reader gave no picture");
+}
+function savedImageDataUrl(ref, rest) {
+  if (!isSavedRef(ref)) return Promise.reject(new Error("not a saved picture"));
+  let one = reads.get(ref);
+  if (!one) {
+    one = read(ref, rest).catch((e) => {
+      reads.delete(ref);
+      throw e;
+    });
+    reads.set(ref, one);
+    if (reads.size > 16) {
+      const oldest = reads.keys().next().value;
+      if (oldest !== void 0 && oldest !== ref) reads.delete(oldest);
+    }
+  }
+  return one;
+}
+
+// src/blocks/images/Images.tsx
 import { Fragment as Fragment10, jsx as jsx34, jsxs as jsxs27 } from "react/jsx-runtime";
 var GRID_FROM = 4;
 function Images({ block }) {
@@ -5512,30 +5583,60 @@ function Images({ block }) {
       "Photos hidden"
     ] });
   }
+  const readable = canReadSavedImages();
   const shown = block.images.map((photo, i) => ({ photo, i })).filter(({ photo }) => !failed.has(photo.url));
   if (!shown.length) return null;
   const fail2 = (url) => setFailed((before) => new Set(before).add(url));
   const grid = shown.length >= GRID_FROM;
   return /* @__PURE__ */ jsxs27("figure", { className: grid ? "hb-photos hb-photos-grid" : "hb-photos", children: [
     block.title && /* @__PURE__ */ jsx34("figcaption", { className: "hb-chart-title", children: block.title }),
-    /* @__PURE__ */ jsx34(StripPeeks, { has: shown.some(({ photo }) => photo.info?.length), inline: grid, children: /* @__PURE__ */ jsx34("div", { className: "hb-photo-strip", children: shown.map(({ photo, i }) => /* @__PURE__ */ jsx34(
+    /* @__PURE__ */ jsx34(StripPeeks, { has: shown.some(({ photo }) => photo.info?.length), inline: grid, children: /* @__PURE__ */ jsx34("div", { className: "hb-photo-strip", children: shown.map(({ photo, i }) => !readable && isSavedRef(photo.url) ? /* @__PURE__ */ jsx34(SavedPhotoWords, { photo, id: `images.${i}` }, photo.url) : /* @__PURE__ */ jsx34(
       PhotoCard,
       {
         photo,
         grid,
         id: `images.${i}`,
-        onOpen: () => setOpen(photo),
+        onOpen: (src) => setOpen({ photo, src }),
         onFail: () => fail2(photo.url)
       },
       photo.url
     )) }) }),
-    open && /* @__PURE__ */ jsx34(PhotoOverlay, { photo: open, onClose: () => setOpen(null) })
+    open && /* @__PURE__ */ jsx34(PhotoOverlay, { photo: open.photo, src: open.src, onClose: () => setOpen(null) })
+  ] });
+}
+function SavedPhotoWords({ photo: p, id }) {
+  const details2 = useInfo({ info: p.info, title: p.infoTitle ?? p.caption ?? "Photo", id });
+  const words = p.caption ? `${p.caption} (generated image)` : "Generated image";
+  const drawn2 = /* @__PURE__ */ jsxs27("div", { className: details2.has ? "hb-photo hb-photo-words hb-photo-info" : "hb-photo hb-photo-words", children: [
+    /* @__PURE__ */ jsx34("div", { className: "hb-photo-text", children: /* @__PURE__ */ jsx34("span", { className: "hb-photo-caption", children: words }) }),
+    details2.mark
+  ] });
+  if (!details2.has) return drawn2;
+  return /* @__PURE__ */ jsxs27(Fragment10, { children: [
+    drawn2,
+    /* @__PURE__ */ jsx34(ItemPeek, { peek: details2.peek })
   ] });
 }
 function PhotoCard({ photo: p, grid, id, onOpen, onFail }) {
   const details2 = useInfo({ info: p.info, title: p.infoTitle ?? p.caption ?? "Photo", id });
   const { externalResources } = useContext19(RenderCapabilities);
-  const download = externalResources ? /* @__PURE__ */ jsx34(
+  const src = usePictureSrc(p.url, onFail);
+  if (src === null) return null;
+  const download = externalResources ? isSavedRef(p.url) ? /* @__PURE__ */ jsx34(
+    "a",
+    {
+      className: "hb-photo-download",
+      href: "#",
+      download: savedDownloadName(p.caption, src),
+      "aria-label": `Download ${p.caption ?? "photo"}`,
+      onClick: (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        saveSavedPicture(src, p.caption);
+      },
+      children: /* @__PURE__ */ jsx34("span", { "aria-hidden": "true", children: "\u2193" })
+    }
+  ) : /* @__PURE__ */ jsx34(
     "a",
     {
       className: "hb-photo-download",
@@ -5546,20 +5647,20 @@ function PhotoCard({ photo: p, grid, id, onOpen, onFail }) {
       children: /* @__PURE__ */ jsx34("span", { "aria-hidden": "true", children: "\u2193" })
     }
   ) : null;
-  const picture = /* @__PURE__ */ jsx34("img", { src: p.url, alt: p.caption ?? "", loading: "lazy", referrerPolicy: "no-referrer", onError: onFail });
+  const picture = /* @__PURE__ */ jsx34("img", { src, alt: p.caption ?? "", loading: "lazy", referrerPolicy: "no-referrer", onError: onFail });
   const words = /* @__PURE__ */ jsxs27(Fragment10, { children: [
     p.caption && /* @__PURE__ */ jsx34("span", { className: "hb-photo-caption", children: p.caption }),
     p.source && /* @__PURE__ */ jsx34("span", { className: "hb-photo-source", children: p.source })
   ] });
   const drawn2 = grid ? /* @__PURE__ */ jsxs27("div", { className: details2.has ? "hb-photo hb-photo-info" : "hb-photo", children: [
-    /* @__PURE__ */ jsx34("button", { type: "button", className: "hb-photo-open", onClick: onOpen, "aria-label": p.caption ?? "Open photo", children: picture }),
+    /* @__PURE__ */ jsx34("button", { type: "button", className: "hb-photo-open", onClick: () => onOpen(src), "aria-label": p.caption ?? "Open photo", children: picture }),
     /* @__PURE__ */ jsxs27("div", { className: "hb-photo-text", children: [
-      /* @__PURE__ */ jsx34("button", { type: "button", className: "hb-photo-label", onClick: onOpen, children: words }),
+      /* @__PURE__ */ jsx34("button", { type: "button", className: "hb-photo-label", onClick: () => onOpen(src), children: words }),
       download
     ] }),
     details2.mark
   ] }) : /* @__PURE__ */ jsxs27("div", { className: details2.has ? "hb-photo hb-photo-info" : "hb-photo", children: [
-    /* @__PURE__ */ jsxs27("button", { type: "button", className: "hb-photo-open", onClick: onOpen, "aria-label": p.caption ?? "Open photo", children: [
+    /* @__PURE__ */ jsxs27("button", { type: "button", className: "hb-photo-open", onClick: () => onOpen(src), "aria-label": p.caption ?? "Open photo", children: [
       picture,
       (p.caption || p.source) && /* @__PURE__ */ jsx34("span", { className: "hb-photo-text", children: words })
     ] }),
@@ -5572,7 +5673,50 @@ function PhotoCard({ photo: p, grid, id, onOpen, onFail }) {
     /* @__PURE__ */ jsx34(ItemPeek, { peek: details2.peek })
   ] });
 }
-function PhotoOverlay({ photo, onClose }) {
+function usePictureSrc(url, onFail) {
+  const { rest } = useContext19(BlockActions);
+  const [src, setSrc] = useState17(isSavedRef(url) ? null : url);
+  useEffect4(() => {
+    if (!isSavedRef(url)) return;
+    let live = true;
+    savedImageDataUrl(url, rest).then((data) => live && setSrc(data), () => live && onFail());
+    return () => {
+      live = false;
+    };
+  }, [url, rest]);
+  return src;
+}
+function savedDownloadName(caption2, dataUrl) {
+  const ext = /^\s*data:image\/(png|jpe?g|gif|webp)\b/i.exec(dataUrl)?.[1]?.toLowerCase();
+  const suffix = ext === "jpeg" ? "jpg" : ext ?? "png";
+  const slug2 = (caption2 ?? "").trim().toLowerCase().replace(/[\s_]+/g, "-").replace(/[^a-z0-9-]+/g, "").replace(/-{2,}/g, "-").replace(/^-+|-+$/g, "").slice(0, 40).replace(/-+$/, "");
+  return `${slug2 || "picture"}.${suffix}`;
+}
+function saveSavedPicture(dataUrl, caption2) {
+  const blob = dataUrlToBlob(dataUrl);
+  if (!blob) return;
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = savedDownloadName(caption2, dataUrl);
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 6e4);
+}
+function dataUrlToBlob(dataUrl) {
+  const m = /^data:(image\/[a-z0-9.+-]+);base64,(.*)$/is.exec(dataUrl);
+  if (!m) return null;
+  try {
+    const binary2 = atob(m[2].replace(/\s/g, ""));
+    const bytes = new Uint8Array(binary2.length);
+    for (let i = 0; i < binary2.length; i++) bytes[i] = binary2.charCodeAt(i);
+    return new Blob([bytes], { type: m[1] });
+  } catch {
+    return null;
+  }
+}
+function PhotoOverlay({ photo, src, onClose }) {
   useEffect4(() => {
     const layer = pushLayer();
     const onKey = (e) => {
@@ -5587,7 +5731,7 @@ function PhotoOverlay({ photo, onClose }) {
     };
   }, [onClose]);
   return /* @__PURE__ */ jsxs27("div", { className: "hb-photo-overlay", role: "dialog", "aria-label": photo.caption ?? "Photo", onClick: onClose, children: [
-    /* @__PURE__ */ jsx34("img", { src: photo.url, alt: photo.caption ?? "", referrerPolicy: "no-referrer" }),
+    /* @__PURE__ */ jsx34("img", { src: src ?? photo.url, alt: photo.caption ?? "", referrerPolicy: "no-referrer" }),
     (photo.caption || photo.source) && /* @__PURE__ */ jsxs27("div", { className: "hb-photo-overlay-text", children: [
       photo.caption,
       photo.source && /* @__PURE__ */ jsxs27("span", { children: [
@@ -5612,7 +5756,7 @@ function Collage({ photos, compact }) {
     focusAt.current = null;
     if (at2 !== null) root.current?.querySelectorAll(".hb-collage-tile")[at2]?.focus();
   }, [all]);
-  const shown = photos.filter((p) => !failed.has(p.url));
+  const shown = photos.filter((p) => !failed.has(p.url) && !isSavedRef(p.url));
   if (!shown.length) return null;
   const room = compact ? 2 : 3;
   const tiles = shown.slice(0, room);
@@ -5718,18 +5862,18 @@ function asRead(label2) {
 function actToDraw(act, info) {
   if (!act) return void 0;
   const sent = /* @__PURE__ */ new Set();
-  const read = /* @__PURE__ */ new Set();
+  const read2 = /* @__PURE__ */ new Set();
   for (const block of info) {
     let buttons = [];
     if (block.type === "button") buttons = [block];
     if (block.type === "actions") buttons = block.items ?? [];
     for (const button of buttons) {
       if (button.run) sent.add(button.run);
-      if (button.label) read.add(asRead(button.label));
+      if (button.label) read2.add(asRead(button.label));
     }
   }
   const sendsTheSame = act.run !== void 0 && sent.has(act.run);
-  const readsTheSame = read.has(asRead(act.label));
+  const readsTheSame = read2.has(asRead(act.label));
   if (sendsTheSame || readsTheSame) return void 0;
   return act;
 }
@@ -9903,8 +10047,8 @@ function ringSize(v) {
 }
 function readCards(raw, here, depth, readChild) {
   const list = firstList([raw.items, raw.cards]);
-  const read = list ? readList2(list, here.at("items"), depth, readChild) : [];
-  const items = read.length ? read : void 0;
+  const read2 = list ? readList2(list, here.at("items"), depth, readChild) : [];
+  const items = read2.length ? read2 : void 0;
   const shelves = !items && Array.isArray(raw.shelves) ? readShelves(raw.shelves, here.at("shelves"), depth, readChild) : void 0;
   if (!items && !shelves) return here.drop("cards needs items or shelves");
   const columns = raw.columns === 1 ? 1 : raw.columns === 2 ? 2 : raw.columns === 3 ? 3 : void 0;
@@ -10407,8 +10551,8 @@ function collectItems(raw, here, depth, readChild) {
   const found = [];
   const flat = firstList([raw.items, raw.tasks, raw.steps]);
   flat?.forEach((item, i) => {
-    const read = readItem2(item, void 0, here.at("items").at(i), depth, readChild);
-    if (read) found.push(read);
+    const read2 = readItem2(item, void 0, here.at("items").at(i), depth, readChild);
+    if (read2) found.push(read2);
     else here.at("items").at(i).drop("item has no text");
   });
   const groups = firstList([raw.groups, raw.sections]) ?? [];
@@ -10416,8 +10560,8 @@ function collectItems(raw, here, depth, readChild) {
     const label2 = firstText([g?.label, g?.title, g?.name], 60);
     const list = firstList([g?.items, g?.tasks]) ?? [];
     list.forEach((item, i) => {
-      const read = readItem2(item, label2, here.at("groups").at(gi).at("items").at(i), depth, readChild);
-      if (read) found.push(read);
+      const read2 = readItem2(item, label2, here.at("groups").at(gi).at("items").at(i), depth, readChild);
+      if (read2) found.push(read2);
       else here.at("groups").at(gi).at("items").at(i).drop("item has no text");
     });
   });
@@ -11115,10 +11259,10 @@ function rowsArriveMs(slide) {
   return ROW_FIRST_MS + (turns - 1) * ROW_STEP_MS + ROW_ARRIVES_MS;
 }
 function stayMs(slide) {
-  const read = (slide.title.length + (slide.text?.length ?? 0)) * MS_A_CHARACTER;
-  let stay = read;
-  if (slide.children?.some((block) => block.type === "motion")) stay = read + FILM_MS;
-  else if (slide.children) stay = read + Math.max(BLOCKS_MS, rowsArriveMs(slide) + ROWS_READ_MS);
+  const read2 = (slide.title.length + (slide.text?.length ?? 0)) * MS_A_CHARACTER;
+  let stay = read2;
+  if (slide.children?.some((block) => block.type === "motion")) stay = read2 + FILM_MS;
+  else if (slide.children) stay = read2 + Math.max(BLOCKS_MS, rowsArriveMs(slide) + ROWS_READ_MS);
   return Math.max(STAY_MIN_MS, Math.min(STAY_MAX_MS, stay));
 }
 function pointMs(point) {
@@ -13105,9 +13249,9 @@ function readAxis(raw) {
   return clean({ label: str(raw.label, 30), unit: str(raw.unit, 12), log });
 }
 function readBar2(value) {
-  const read = plainNumber(value);
-  if (read === null || read < 0) return null;
-  return read;
+  const read2 = plainNumber(value);
+  if (read2 === null || read2 < 0) return null;
+  return read2;
 }
 function readPoint2(value) {
   return plainNumber(value);
@@ -13256,12 +13400,12 @@ function Drawing({ title, caption: caption2, svg, ratio }) {
   useLayoutEffect13(() => {
     const el = box.current;
     if (!el) return;
-    const read = () => setInk(getComputedStyle(el).color);
-    read();
+    const read2 = () => setInk(getComputedStyle(el).color);
+    read2();
     if (typeof window.matchMedia !== "function") return;
     const scheme = window.matchMedia("(prefers-color-scheme: dark)");
-    scheme.addEventListener("change", read);
-    return () => scheme.removeEventListener("change", read);
+    scheme.addEventListener("change", read2);
+    return () => scheme.removeEventListener("change", read2);
   }, []);
   const source = useMemo12(() => {
     let shown = svg;
@@ -15658,7 +15802,7 @@ function readImages(raw, here, depth, readChild) {
   const list = Array.isArray(raw.images) ? raw.images : Array.isArray(raw.photos) ? raw.photos : [];
   const photos = [];
   list.forEach((p, i) => {
-    const url = https(p?.url) ?? https(p?.src);
+    const url = https(p?.url) ?? (isSavedRef(p?.url) ? p.url : https(p?.src));
     if (!url) {
       here.at("images").at(i).drop("photo needs an https url");
       return;
@@ -16686,7 +16830,7 @@ function readProgress(raw, here) {
 }
 
 // src/blocks/simulate/read.ts
-var ID3 = /^[A-Za-z_][A-Za-z0-9_]{0,23}$/;
+var ID4 = /^[A-Za-z_][A-Za-z0-9_]{0,23}$/;
 var MAX_INPUTS2 = 4;
 var MAX_VALUES = 8;
 var MAX_PILES = 3;
@@ -16701,7 +16845,7 @@ function readSimulate(raw, here) {
   const rawValues = raw.values && typeof raw.values === "object" && !Array.isArray(raw.values) ? raw.values : {};
   for (const [name, v] of Object.entries(rawValues)) {
     const n = num(v);
-    if (!ID3.test(name) || isHelper(name) || taken.has(name) || n === null) {
+    if (!ID4.test(name) || isHelper(name) || taken.has(name) || n === null) {
       here.at("values").drop(`value "${name}" left out: a new name and a number, please`);
       continue;
     }
@@ -16742,7 +16886,7 @@ function readTime(raw) {
   if (!raw || typeof raw !== "object") return null;
   const name = str(raw.name, 24);
   const to = num(raw.to);
-  if (!name || !ID3.test(name) || isHelper(name) || to === null || to <= 0) return null;
+  if (!name || !ID4.test(name) || isHelper(name) || to === null || to <= 0) return null;
   const given = num(raw.step);
   const step = Math.max(given !== null && given > 0 ? given : 1, to / MAX_STEPS);
   const speed = num(raw.speed);
@@ -18101,9 +18245,9 @@ function readOne(raw, here, depth) {
     here.drop(`unknown type "${kind}"`);
     return [];
   }
-  const read = entry2.read(raw, here, depth, readOne);
-  if (!read) return [];
-  const blocks = Array.isArray(read) ? read : [read];
+  const read2 = entry2.read(raw, here, depth, readOne);
+  if (!read2) return [];
+  const blocks = Array.isArray(read2) ? read2 : [read2];
   if (raw.info != null && NO_OWN_INFO.has(kind)) {
     here.at("info").drop(`${kind} takes no details of its own`);
   } else if (blocks.length === 1) {
@@ -18965,8 +19109,8 @@ function BlockTag({ id, streaming, load }) {
               const known = await kept();
               if (known !== null && !known.has(v)) return null;
               const answer = await rest(`/blocks/${id}?version=${v}`);
-              const read = readBlocksNoted(answer).blocks;
-              return read.length > 0 ? read : null;
+              const read2 = readBlocksNoted(answer).blocks;
+              return read2.length > 0 ? read2 : null;
             },
             blocks,
             boardVersion ?? 2
@@ -20530,7 +20674,7 @@ import { jsx as jsx103 } from "react/jsx-runtime";
 var PROMPTS_AREA = "composer.actions";
 var SPIN_SEEN_KEY = "promptButtonSpinSeen";
 function registerPrompts(ctx, { fill, viewport, layer }) {
-  const read = (key) => {
+  const read2 = (key) => {
     try {
       return ctx.storage?.get(key, false) === true;
     } catch {
@@ -20547,7 +20691,7 @@ function registerPrompts(ctx, { fill, viewport, layer }) {
     load: () => ctx.rest("/prompts"),
     save: async (mine) => (await ctx.rest("/prompts/mine", { method: "PUT", body: { mine } })).mine
   };
-  let spinNext = !read(SPIN_SEEN_KEY);
+  let spinNext = !read2(SPIN_SEEN_KEY);
   const takeSpin = () => {
     if (!spinNext) return false;
     spinNext = false;
@@ -21736,6 +21880,8 @@ var images_default = `/* Photos */
 /* In the full gallery the control sits on the right of the caption row, centred with it; the strip keeps it on the image. */
 .hb-photos-grid .hb-photo-text { flex-direction: row; align-items: center; gap: 8px; }
 .hb-photos-grid .hb-photo-download { position: static; flex: 0 0 28px; opacity: 1; }
+.hb-photos-grid .hb-photo-words .hb-photo-text { padding: 12px 12px 14px; }
+.hb-photos-grid .hb-photo-words.hb-photo-info .hb-photo-text { padding-right: 40px; }
 @media (max-width: 520px) { .hb-photos-grid .hb-photo-strip { grid-template-columns: 1fr; } }
 .hb-photo img { display: block; width: 100%; height: 150px; object-fit: cover; background: var(--hb-well); }
 /* In the gallery each photo keeps the shape of a photo: the width sets the height, so a wide window adds columns. */
@@ -21768,6 +21914,12 @@ var images_default = `/* Photos */
 .hb-photo-overlay img { margin: 0; max-width: 100%; max-height: calc(100% - 48px); border-radius: 10px; object-fit: contain; }
 .hb-photo-overlay-text { max-width: 720px; text-align: center; font-size: calc(14 * var(--hb-px, 1px)); color: rgba(255, 255, 255, 0.92); }
 .hb-photo-overlay-text span { color: rgba(255, 255, 255, 0.6); }
+/* A saved picture where the app has no file reader: plain words in a photo's place (no picture, no open-large, no
+   download). It keeps the photo card's shape; with details the \u24D8 sits in its corner as on a photo, so the words leave
+   room for it. The caption shows whole: it carries "(generated image)" with it. */
+.hb-photo-words .hb-photo-text { padding: 12px 12px 14px; }
+.hb-photo-words.hb-photo-info .hb-photo-text { padding-right: 40px; }
+.hb-photo-words .hb-photo-caption { display: block; overflow: visible; -webkit-line-clamp: none; }
 /* A photo with details: the \u24D8 rides its top-right corner on a frosted dot (it lies over the picture; the download
    control keeps the bottom-right). In a sideways strip the open details take the one place after it; in the grid
    they are a row right after the photo's own row (spanning every column, the photo's row filled first), so on a
@@ -25454,7 +25606,7 @@ function stylesInHermes() {
 }
 
 // src/plugin.tsx
-var ID4 = "hermes-genui";
+var ID5 = "hermes-genui";
 var STYLE_ID = "hermes-genui-css";
 function injectStyles() {
   let el = document.getElementById(STYLE_ID);
@@ -25476,7 +25628,7 @@ function openLinksOutside(ctx) {
   scope[LINKS_KEY] = installLinkOpener(document, open);
 }
 var plugin_default = {
-  id: ID4,
+  id: ID5,
   name: "Hermes GenUI",
   register(ctx) {
     injectStyles();

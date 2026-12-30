@@ -473,6 +473,19 @@ describe("fmtTick", () => {
     expect(fmtTick(1e-150, undefined, 1e-150)).toBe("1e-150");
     expect(fmtTick(0, undefined, 1e-12)).toBe("0");
   });
+  it("keeps distinct tick values distinct across unit formats", () => {
+    const distinct = (ticks: number[], unit?: string) => {
+      const gap = ticks[1] - ticks[0];
+      const labels = ticks.map((t) => fmtTick(t, unit, gap));
+      expect(new Set(labels).size).toBe(ticks.length);
+    };
+    expect([0, 0.02, 0.04].map((t) => fmtTick(t, "%", 0.02))).toEqual(["0%", "0.02%", "0.04%"]);
+    distinct([1000, 1000.5, 1001]);
+    distinct([4210000, 4212000, 4214000]);
+    distinct([4210000, 4212000, 4214000], "$");
+    distinct([0, 0.002, 0.004], "$M");
+    distinct([1e-6, 1.000001e-6, 1.000002e-6]);
+  });
 });
 
 describe("chart figure from block JSON", () => {
