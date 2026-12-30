@@ -63,6 +63,13 @@ describe("a calculator's chart", () => {
     expect(ticks).toContain("0.002");
     expect(ticks).toContain("0.004");
   });
+  it("writes a 0 label at the axis when x = 0 falls between samples", () => {
+    const { container } = draw([{ type: "calculator", inputs: [{ id: "k", value: 1 }],
+      outputs: [{ label: "k", formula: "k" }],
+      chart: { kind: "line", x: { name: "x", from: -3, to: 3, step: 2, label: "x = {x}" }, series: [{ name: "y", formula: "x * x" }] } }]);
+    const zero = container.querySelector(".hb-calc .hb-chart-axis-zero");
+    expect(zero?.textContent).toBe("x = 0");
+  });
   it("shows no chart when no point can be worked out", () => {
     const { container } = draw([{ type: "calculator", inputs: [{ id: "p", value: 5 }], outputs: [{ label: "x", formula: "p" }],
       chart: { x: { name: "y", from: 0, to: 5, step: 1 }, series: [{ name: "Bad", formula: "p / 0" }] } }]);

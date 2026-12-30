@@ -29,6 +29,8 @@ export type XYLayout = {
   ticks: number[];
   /** Calculator line only: position of the value axis (x = 0 when the samples cross it). */
   axisX?: number;
+  /** Calculator line only: a 0 label for the bottom of the axis when x = 0 falls between two samples. */
+  axisZero?: { x: number; text: string };
 };
 
 const COLUMNS_H = 210, LINES_H = 220;   // the drawing's height in px
@@ -106,6 +108,7 @@ export function xyLayout(spec: ChartSpec, width: number, scales: { left: Scale; 
     }
   }
   const step = slotted ? columns.slot : n > 1 ? plotWidth / (n - 1) : 0;
+  const zeroSample = xs ? xs.indexOf(0) : -1;
 
   const valueLabels = (spec.type === "bar" || spec.type === "histogram") && n * perSlot <= MAX_VALUE_LABELS
     && spec.series.every((s) => s.data.every((v) => v === null || textWidth(fmt(v, unitOf(spec, s)), 11.5) <= columns.slot / perSlot));
@@ -117,7 +120,19 @@ export function xyLayout(spec: ChartSpec, width: number, scales: { left: Scale; 
 
   const longest = Math.max(...spec.x.map((label) => textWidth(String(label))));
   const minGap = slotted ? longest + 8 : Math.max(LINE_LABEL_GAP, longest + 12);
-  const xLabels = xLabelsShown(n, step, minGap);
+  // A calculator line's vertical axis stands at x = 0: keep that sample's label on the bottom, and when 0 lies
+  // between two samples write a 0 label at the axis itself and clear sampled labels too close to it.
+  const crossesZero = xs !== undefined && xs.length > 0 && xs[0] < 0 && xs[xs.length - 1] > 0;
+  let xLabels: number[];
+  let axisZero: XYLayout["axisZero"];
+  if (axisX !== undefined && zeroSample >= 0 && step > 0) {
+    xLabels = xLabelsShown(n, step, minGap, zeroSample);
+  } else if (axisX !== undefined && crossesZero) {
+    xLabels = xLabelsShown(n, step, minGap).filter((i) => Math.abs(xAt(i) - axisX) >= minGap);
+    axisZero = { x: axisX, text: spec.calculatorZeroLabel ?? "0" };
+  } else {
+    xLabels = xLabelsShown(n, step, minGap);
+  }
 
   const dotYs = endTexts.map((e) => yAt(e.value));
   const textYs = spreadLabels(dotYs, 14, base);
@@ -125,12 +140,14 @@ export function xyLayout(spec: ChartSpec, width: number, scales: { left: Scale; 
     dot: valueColour(spec, e.series, e.value), ink: spec.series.length === 1 ? "var(--hb-ink)" : partColour(e.series) }));
 
   return { W: width, H, left, right, top, base, slotted, slot: columns.slot, bar: columns.bar, xAt, yAt, yOf, xLabels,
-    valueLabels, ends: placedEnds, ticks, axisX };
+    valueLabels, ends: placedEnds, ticks, axisX, axisZero };
 }
 
 /** The gridline values for a chart with several lines, from its lowest value to its highest, and for a range, from
- *  its lowest window bottom to its highest top or dot; none for anything else (one line reads from its end label and
- *  the hover card, and a histogram's columns stand on zero). */
+ *  its lowest window bottom to its highest top or dot; a calculator line gets them too, spanning its own data so it
+ *  keeps its shape when far from zero (0 is one of the ticks when the curve crosses zero or the round steps reach
+ *  it). None for anything else (one line reads from its end label and the hover card, and a histogram's columns
+ *  stand on zero). */
 function gridTicks(spec: ChartSpec): number[] {
   if (spec.type === "line" && spec.series.length < 2 && !spec.calculatorX) return [];
   if (spec.type !== "line" && spec.type !== "range") return [];
@@ -138,7 +155,6 @@ function gridTicks(spec: ChartSpec): number[] {
     ? spec.series.flatMap((s) => (s.span ?? []).flatMap((b) => (b ? [b.low, b.high, b.now] : [])))
       .filter((v): v is number => v !== null)
     : spec.series.flatMap((s) => s.data.filter((v): v is number => v !== null));
-  if (spec.type === "line" && spec.calculatorX) values.push(0);
   return values.length ? niceTicks(Math.min(...values), Math.max(...values)) : [];
 }
 

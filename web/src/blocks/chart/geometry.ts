@@ -9,14 +9,16 @@ export function textWidth(text: string, size = 11): number {
 
 /**
  * Which x labels are written: the first, then every k-th, so neighbours are at least `minGap` px apart (`step` is the
- * distance between two points).
+ * distance between two points). With `anchor`, the ladder starts at `anchor % every` instead, so that index is
+ * always written.
  *   (4 points 150px apart, gap 80) → [0, 1, 2, 3];  (12, 50, 80) → [0, 2, 4, 6, 8, 10];  (1, 0, 80) → [0]
  */
-export function xLabelsShown(n: number, step: number, minGap: number): number[] {
+export function xLabelsShown(n: number, step: number, minGap: number, anchor?: number): number[] {
   if (n <= 1 || step <= 0) return [0];
   const every = Math.max(1, Math.ceil(minGap / step));
+  const offset = anchor === undefined || anchor < 0 ? 0 : anchor % every;
   const shown: number[] = [];
-  for (let i = 0; i < n; i += every) shown.push(i);
+  for (let i = offset; i < n; i += every) shown.push(i);
   return shown;
 }
 

@@ -2012,7 +2012,8 @@ function calcChartSpec(chart, values) {
     series,
     unit: chart.unit,
     figure: false,
-    calculatorX: type === "line" ? xs : void 0
+    calculatorX: type === "line" ? xs : void 0,
+    calculatorZeroLabel: type === "line" ? label2(0) : void 0
   });
 }
 function pointsAlong(from, to, step) {
@@ -2045,11 +2046,12 @@ var HostCapsContext = createContext5({ remoteImages: true, openOutside: true });
 function textWidth(text, size = 11) {
   return text.length * size * 0.6;
 }
-function xLabelsShown(n, step, minGap) {
+function xLabelsShown(n, step, minGap, anchor) {
   if (n <= 1 || step <= 0) return [0];
   const every = Math.max(1, Math.ceil(minGap / step));
+  const offset = anchor === void 0 || anchor < 0 ? 0 : anchor % every;
   const shown = [];
-  for (let i = 0; i < n; i += every) shown.push(i);
+  for (let i = offset; i < n; i += every) shown.push(i);
   return shown;
 }
 var MAX_SLOT = 96;
@@ -2194,6 +2196,7 @@ function xyLayout(spec, width, scales) {
     }
   }
   const step = slotted ? columns.slot : n > 1 ? plotWidth / (n - 1) : 0;
+  const zeroSample = xs ? xs.indexOf(0) : -1;
   const valueLabels = (spec.type === "bar" || spec.type === "histogram") && n * perSlot <= MAX_VALUE_LABELS && spec.series.every((s) => s.data.every((v) => v === null || textWidth(fmt(v, unitOf(spec, s)), 11.5) <= columns.slot / perSlot));
   const top = TOP + (valueLabels ? VALUE_ROOM : 0) + yRoom;
   const scaleY = ({ min, max }) => (v) => top + (base - top) * (1 - (v - min) / (max - min || 1));
@@ -2202,7 +2205,17 @@ function xyLayout(spec, width, scales) {
   const yOf = (s) => s.right ? yRight : yAt;
   const longest = Math.max(...spec.x.map((label2) => textWidth(String(label2))));
   const minGap = slotted ? longest + 8 : Math.max(LINE_LABEL_GAP, longest + 12);
-  const xLabels = xLabelsShown(n, step, minGap);
+  const crossesZero = xs !== void 0 && xs.length > 0 && xs[0] < 0 && xs[xs.length - 1] > 0;
+  let xLabels;
+  let axisZero;
+  if (axisX !== void 0 && zeroSample >= 0 && step > 0) {
+    xLabels = xLabelsShown(n, step, minGap, zeroSample);
+  } else if (axisX !== void 0 && crossesZero) {
+    xLabels = xLabelsShown(n, step, minGap).filter((i) => Math.abs(xAt(i) - axisX) >= minGap);
+    axisZero = { x: axisX, text: spec.calculatorZeroLabel ?? "0" };
+  } else {
+    xLabels = xLabelsShown(n, step, minGap);
+  }
   const dotYs = endTexts.map((e) => yAt(e.value));
   const textYs = spreadLabels(dotYs, 14, base);
   const placedEnds = endTexts.map((e, j) => ({
@@ -2231,14 +2244,14 @@ function xyLayout(spec, width, scales) {
     valueLabels,
     ends: placedEnds,
     ticks,
-    axisX
+    axisX,
+    axisZero
   };
 }
 function gridTicks(spec) {
   if (spec.type === "line" && spec.series.length < 2 && !spec.calculatorX) return [];
   if (spec.type !== "line" && spec.type !== "range") return [];
   const values = spec.type === "range" ? spec.series.flatMap((s) => (s.span ?? []).flatMap((b) => b ? [b.low, b.high, b.now] : [])).filter((v) => v !== null) : spec.series.flatMap((s) => s.data.filter((v) => v !== null));
-  if (spec.type === "line" && spec.calculatorX) values.push(0);
   return values.length ? niceTicks(Math.min(...values), Math.max(...values)) : [];
 }
 var START_ABOVE = 6;
@@ -5131,7 +5144,10 @@ function Headline({ spec, hover }) {
 function XLabels({ spec, layout }) {
   const last = spec.x.length - 1;
   const anchor = (i) => layout.slotted ? "middle" : i === 0 && last > 0 ? "start" : i === last && last > 0 ? "end" : "middle";
-  return /* @__PURE__ */ jsx29("g", { children: layout.xLabels.map((i) => /* @__PURE__ */ jsx29("text", { x: layout.xAt(i), y: layout.base + 19, textAnchor: anchor(i), className: "hb-chart-axis", children: String(spec.x[i]) }, i)) });
+  return /* @__PURE__ */ jsxs23("g", { children: [
+    layout.xLabels.map((i) => /* @__PURE__ */ jsx29("text", { x: layout.xAt(i), y: layout.base + 19, textAnchor: anchor(i), className: "hb-chart-axis", children: String(spec.x[i]) }, i)),
+    layout.axisZero && /* @__PURE__ */ jsx29("text", { x: layout.axisZero.x, y: layout.base + 19, textAnchor: "middle", className: "hb-chart-axis hb-chart-axis-zero", children: layout.axisZero.text })
+  ] });
 }
 function AxisTitles({ spec, layout }) {
   return /* @__PURE__ */ jsxs23("g", { children: [

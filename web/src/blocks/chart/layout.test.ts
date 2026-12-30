@@ -117,6 +117,32 @@ describe("calculator line axes", () => {
     expect(l.ticks).toEqual([0, 2e-6, 4e-6, 6e-6]);
     expect(l.left - TICK_GAP).toBeGreaterThanOrEqual(textWidth("0.000002"));
   });
+  it("does not drag the scale to zero for a curve far from zero", () => {
+    const temp = layoutOf({ type: "line", x: ["0", "1", "2", "3"], calculatorX: [0, 1, 2, 3],
+      series: [{ data: [24, 23.4, 22.8, 22.8] }] });
+    expect(temp.ticks).toEqual([22.5, 23, 23.5, 24]);
+    const plans = layoutOf({ type: "line", x: ["0", "1", "2", "3", "4", "5"], calculatorX: [0, 1, 2, 3, 4, 5],
+      series: [{ data: [20, 25, 30, 35, 40, 45] }] });
+    expect(plans.ticks).toEqual([20, 30, 40, 50]);
+  });
+  it("still includes zero when the curve crosses it", () => {
+    const l = layoutOf({ ...spec, series: [{ data: [-4, -1, 3, 9] }] });
+    expect(l.ticks).toContain(0);
+  });
+  it("keeps the x = 0 label when it is one of the samples", () => {
+    const labels = Array.from({ length: 41 }, (_, i) => String(-10 + i * 0.5));
+    const l = layoutOf({ ...spec, x: labels, calculatorX: labels.map(Number),
+      series: [{ data: labels.map((v) => Number(v) ** 2) }] }, 340);
+    const zero = labels.indexOf("0");
+    expect(l.xLabels).toContain(zero);
+  });
+  it("writes a 0 label at the axis when zero falls between samples, clearing labels too close to it", () => {
+    const l = layoutOf({ type: "line", x: ["x -3", "x -1", "x 1", "x 3"], calculatorX: [-3, -1, 1, 3],
+      calculatorZeroLabel: "x = 0", series: [{ data: [9, 1, 1, 9] }] }, 340);
+    expect(l.axisZero).toEqual({ x: l.axisX, text: "x = 0" });
+    expect(l.xLabels.length).toBeGreaterThan(0);
+    for (const i of l.xLabels) expect(Math.abs(l.xAt(i) - l.axisX!)).toBeGreaterThanOrEqual(80);
+  });
 });
 
 describe("xyTip", () => {

@@ -45,6 +45,8 @@ export type ChartSpec = {
   figure?: boolean;
   /** Numeric samples supplied internally by a calculator line, independently of its formatted labels. */
   calculatorX?: number[];
+  /** The formatted label for x = 0 on a calculator line, used when 0 falls between two samples. */
+  calculatorZeroLabel?: string;
   /** "change": a one-series line is green above its first value and orange below it, with the start marked. */
   tone?: "change";
   /** stepped: line and combo lines hold each value until the next x label, then jump (no diagonal). */

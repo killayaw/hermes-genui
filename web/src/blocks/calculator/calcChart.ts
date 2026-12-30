@@ -122,7 +122,8 @@ export function calcChartSpec(chart: CalcChart, values: ReadonlyMap<string, numb
   // area with 2 series → line.
   const type = chart.kind === "area" && series.length > 1 ? "line" : chart.kind;
   return clean({ type, title: chart.title, x: xs.map(label), series, unit: chart.unit, figure: false,
-    calculatorX: type === "line" ? xs : undefined });
+    calculatorX: type === "line" ? xs : undefined,
+    calculatorZeroLabel: type === "line" ? label(0) : undefined });
 }
 
 /**
