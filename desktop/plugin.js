@@ -2129,8 +2129,10 @@ function niceTicks(lo, hi, steps = 3) {
   const power = 10 ** Math.floor(Math.log10(raw));
   const step = power * ([1, 2, 2.5, 5].find((f) => raw / power <= f) ?? 10);
   if (!(step > 0) || !Number.isFinite(step)) return lo === hi ? [lo - 1, lo + 1] : lo < 0 && hi > 0 ? [lo, 0, hi] : [lo, hi];
+  const magnitude = Math.max(Math.abs(lo), Math.abs(hi));
+  const significant = Math.min(21, Math.max(12, Math.ceil(Math.log10(magnitude / step)) + 3));
   const ticks = [];
-  for (let k = Math.floor(lo / step); k <= Math.ceil(hi / step); k++) ticks.push(Number((k * step).toPrecision(12)));
+  for (let k = Math.floor(lo / step); k <= Math.ceil(hi / step); k++) ticks.push(Number((k * step).toPrecision(significant)));
   return ticks;
 }
 
@@ -2173,7 +2175,8 @@ function xyLayout(spec, width, scales) {
   const base = H - BOTTOM - xRoom;
   const endTexts = spec.type === "line" ? lineEndTexts(spec) : [];
   const ticks = gridTicks(spec);
-  const tickRoom = ticks.length ? TICK_GAP + Math.max(...ticks.map((t) => textWidth(fmt(t, spec.unit)))) : 0;
+  const tickGap = ticks.length > 1 ? Math.abs(ticks[1] - ticks[0]) : 0;
+  const tickRoom = ticks.length ? TICK_GAP + Math.max(...ticks.map((t) => textWidth(fmtTick(t, spec.unit, tickGap)))) : 0;
   const left = (slotted ? 4 : SIDE) + tickRoom;
   const endRoom = endTexts.length ? Math.min(110, 14 + Math.max(...endTexts.map((e) => textWidth(e.text, 11.5)))) : 0;
   const right = width - (endRoom || (slotted ? 4 : SIDE));

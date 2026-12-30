@@ -150,8 +150,11 @@ export function niceTicks(lo: number, hi: number, steps = 3): number[] {
   // A step that underflows to zero (values near Number.MIN_VALUE) would leave the loop below standing still.
   // Keep 0 in the fallback so the y = 0 line is still drawn.
   if (!(step > 0) || !Number.isFinite(step)) return lo === hi ? [lo - 1, lo + 1] : lo < 0 && hi > 0 ? [lo, 0, hi] : [lo, hi];
-  // Round away float noise (0.30000000000000004 → 0.3) at 12 significant digits, which stays exact at any magnitude.
+  // Round away float noise (0.30000000000000004 → 0.3) with enough significant digits for the tick spacing at this
+  // magnitude: 12 at least (tiny and ordinary values), more for a wide offset like 1e12 + 1.
+  const magnitude = Math.max(Math.abs(lo), Math.abs(hi));
+  const significant = Math.min(21, Math.max(12, Math.ceil(Math.log10(magnitude / step)) + 3));
   const ticks: number[] = [];
-  for (let k = Math.floor(lo / step); k <= Math.ceil(hi / step); k++) ticks.push(Number((k * step).toPrecision(12)));
+  for (let k = Math.floor(lo / step); k <= Math.ceil(hi / step); k++) ticks.push(Number((k * step).toPrecision(significant)));
   return ticks;
 }

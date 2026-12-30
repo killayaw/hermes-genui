@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { chartScales, type ChartSpec } from "./chartData";
 import { pinLocale } from "../../lib/locale.testing";
-import { scatterLayout, scatterTip, startLabelY, waterfallLayout, waterfallTip, waterfallValue, xyLayout, xyTip } from "./layout";
+import { TICK_GAP, scatterLayout, scatterTip, startLabelY, waterfallLayout, waterfallTip, waterfallValue, xyLayout, xyTip } from "./layout";
+import { textWidth } from "./geometry";
 
 beforeEach(() => pinLocale("en-US"));
 afterEach(() => vi.restoreAllMocks());
@@ -108,6 +109,13 @@ describe("calculator line axes", () => {
       expect(l.ticks[0]).toBeLessThan(l.ticks[l.ticks.length - 1]);
       expect(l.ticks).toContain(0);
     }
+  });
+  it("reserves room for the precision-aware tick labels", () => {
+    const x = ["0", "1", "2", "3", "4", "5", "6"];
+    const l = layoutOf({ type: "line", x, calculatorX: [0, 1, 2, 3, 4, 5, 6],
+      series: [{ data: x.map((_, i) => i / 1e6) }] });
+    expect(l.ticks).toEqual([0, 2e-6, 4e-6, 6e-6]);
+    expect(l.left - TICK_GAP).toBeGreaterThanOrEqual(textWidth("0.000002"));
   });
 });
 

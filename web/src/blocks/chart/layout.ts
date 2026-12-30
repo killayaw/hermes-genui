@@ -2,7 +2,7 @@
 // and in a waterfall, worked out from the spec and the width it has on screen: the plot's edges, where a label or
 // value sits, how wide a column is, which x labels and value labels are written, and the labels at the ends of lines.
 // Also what the hover card says at a point.
-import { axisNames, fmt, fmtSpan, kindToDraw, partColour, scatterPoints, seriesName, waterfallBars,
+import { axisNames, fmt, fmtSpan, fmtTick, kindToDraw, partColour, scatterPoints, seriesName, waterfallBars,
   type ChartPoint, type ChartSeries, type ChartSpan, type ChartSpec, type WaterfallBar } from "./chartData";
 import { columnLayout, niceTicks, spreadLabels, textWidth, xLabelsShown } from "./geometry";
 import { cutAtWord } from "../../core/fields";
@@ -82,7 +82,8 @@ export function xyLayout(spec: ChartSpec, width: number, scales: { left: Scale; 
   const base = H - BOTTOM - xRoom;
   const endTexts = spec.type === "line" ? lineEndTexts(spec) : [];
   const ticks = gridTicks(spec);
-  const tickRoom = ticks.length ? TICK_GAP + Math.max(...ticks.map((t) => textWidth(fmt(t, spec.unit)))) : 0;
+  const tickGap = ticks.length > 1 ? Math.abs(ticks[1] - ticks[0]) : 0;
+  const tickRoom = ticks.length ? TICK_GAP + Math.max(...ticks.map((t) => textWidth(fmtTick(t, spec.unit, tickGap)))) : 0;
   const left = (slotted ? 4 : SIDE) + tickRoom;
   const endRoom = endTexts.length ? Math.min(110, 14 + Math.max(...endTexts.map((e) => textWidth(e.text, 11.5)))) : 0;
   const right = width - (endRoom || (slotted ? 4 : SIDE));

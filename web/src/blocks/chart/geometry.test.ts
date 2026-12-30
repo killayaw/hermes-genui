@@ -96,4 +96,7 @@ describe("niceTicks", () => {
     expect(niceTicks(-1e-323, 1e-323)).toEqual([-1e-323, 0, 1e-323]);
     expect(niceTicks(0, 1e-323)).toEqual([0, 1e-323]);
   });
+  it("keeps unit spacing on a large offset with a narrow range", () => {
+    expect(niceTicks(1e12, 1e12 + 2)).toEqual([1e12, 1e12 + 1, 1e12 + 2]);
+  });
 });
